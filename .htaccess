@@ -1,0 +1,8 @@
+DirectoryIndex index.html
+Options -Indexes
+<FilesMatch "\.(json)$">
+  Require all denied
+</FilesMatch>
+<IfModule mod_headers.c>
+  Header set Permissions-Policy "microphone=(self)"
+</IfModule>

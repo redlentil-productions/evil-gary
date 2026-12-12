@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Evil Gary: Recorder Showdown</title>
+<meta name="description" content="Defeat Evil Gary, the recorder-playing villain cat, by playing the right notes on your own instrument.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- TITLE -->
+<section id="scr-title" class="screen active">
+  <div class="title-wrap">
+    <canvas id="title-canvas" width="520" height="260"></canvas>
+    <h1>Evil Gary</h1>
+    <p class="tag">A recorder showdown. Play the right notes. Save the music.</p>
+    <div class="menu">
+      <button class="big" data-go="solo">🐱 Single Player</button>
+      <button class="big" data-go="mp">🐾 Multiplayer</button>
+      <button class="big alt" data-go="practice">🎵 Practice Notes</button>
+      <button class="big alt" data-go="settings">⚙️ Settings</button>
+    </div>
+    <p class="hint">Grab a recorder (or any instrument). Headphones help so the mic doesn't hear Evil Gary.</p>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section id="scr-settings" class="screen">
+  <div class="panel">
+    <h2>Settings</h2>
+    <label>Your cat's name <input id="set-name" maxlength="16" placeholder="Whiskers"></label>
+    <label>Fur color
+      <div id="set-colors" class="swatches"></div>
+    </label>
+    <label>Instrument
+      <select id="set-instrument"></select>
+    </label>
+    <label>Difficulty (single player)
+      <select id="set-difficulty">
+        <option value="easy">Easy: B, A, G (the first recorder notes)</option>
+        <option value="medium">Medium: adds C and D (shield and heal)</option>
+        <option value="hard">Hard: all 7 notes, and Gary scrambles your notes!</option>
+      </select>
+    </label>
+    <label class="row"><input type="checkbox" id="set-headphones"> I'm wearing headphones (the mic never ignores Gary's notes)</label>
+    <label class="row"><input type="checkbox" id="set-fingering" checked> Show recorder fingering charts</label>
+    <label>Mic sensitivity <input type="range" id="set-sens" min="1" max="10" value="5"></label>
+    <label>Sound volume <input type="range" id="set-vol" min="0" max="10" value="7"></label>
+    <div class="menu"><button class="big" data-go="title">Done</button></div>
+  </div>
+</section>
+
+<!-- PRACTICE -->
+<section id="scr-practice" class="screen">
+  <div class="panel wide">
+    <h2>Practice Notes</h2>
+    <p>Play each note to light it up. Each one is an action in battle. No instrument? Type the note's letter on your keyboard or tap a card.</p>
+    <div id="practice-tuner" class="tuner big-tuner"></div>
+    <div id="practice-cards" class="cards"></div>
+    <div class="menu">
+      <button class="big" data-go="title">Back</button>
+    </div>
+  </div>
+</section>
+
+<!-- MULTIPLAYER MENU -->
+<section id="scr-mp" class="screen">
+  <div class="panel">
+    <h2>Multiplayer</h2>
+    <p>Up to 8 cats. Team up against Evil Gary, or have a cat fight with your friends.</p>
+    <div class="mp-cols">
+      <div>
+        <h3>Start a room</h3>
+        <label>Mode
+          <select id="mp-mode">
+            <option value="coop">Co-op: everyone vs Evil Gary</option>
+            <option value="pvp">Cat Fight: Team Tabby vs Team Tuxedo</option>
+          </select>
+        </label>
+        <label>Difficulty
+          <select id="mp-difficulty">
+            <option value="easy">Easy (B A G)</option>
+            <option value="medium">Medium (+ C D)</option>
+            <option value="hard">Hard (all notes + scrambles)</option>
+          </select>
+        </label>
+        <button class="big" id="mp-create">Create Room</button>
+      </div>
+      <div>
+        <h3>Join a room</h3>
+        <label>Room code <input id="mp-code" maxlength="4" placeholder="ABCD" style="text-transform:uppercase"></label>
+        <button class="big" id="mp-join">Join</button>
+      </div>
+    </div>
+    <p id="mp-error" class="error"></p>
+    <div class="menu"><button class="big alt" data-go="title">Back</button></div>
+  </div>
+</section>
+
+<!-- LOBBY -->
+<section id="scr-lobby" class="screen">
+  <div class="panel">
+    <h2>Room <span id="lobby-code" class="code"></span></h2>
+    <p>Share this link with your friends:</p>
+    <div class="share"><input id="lobby-link" readonly><button id="lobby-copy">Copy</button></div>
+    <p id="lobby-mode"></p>
+    <div id="lobby-host-opts" class="mp-cols">
+      <label>Mode
+        <select id="lobby-mode-sel">
+          <option value="coop">Co-op vs Evil Gary</option>
+          <option value="pvp">Cat Fight (teams)</option>
+        </select>
+      </label>
+      <label>Difficulty
+        <select id="lobby-diff-sel">
+          <option value="easy">Easy</option>
+          <option value="medium">Medium</option>
+          <option value="hard">Hard</option>
+        </select>
+      </label>
+    </div>
+    <ul id="lobby-players" class="players"></ul>
+    <p id="lobby-wait" class="hint"></p>
+    <div class="menu">
+      <button class="big" id="lobby-start">Start Battle!</button>
+      <button class="big alt" id="lobby-practice">Practice while waiting</button>
+      <button class="big alt" id="lobby-leave">Leave</button>
+    </div>
+  </div>
+</section>
+
+<!-- GAME -->
+<section id="scr-game" class="screen">
+  <div id="hud-top">
+    <div id="hud-gary"><span class="lbl">EVIL GARY</span><div class="bar"><div id="gary-hp"></div></div></div>
+    <div id="hud-teams"></div>
+    <button id="btn-quit" class="small">✕</button>
+  </div>
+  <div id="arena-wrap">
+    <canvas id="arena" width="1000" height="480"></canvas>
+    <div id="banner"></div>
+  </div>
+  <div id="hud-bottom">
+    <div id="game-tuner" class="tuner"></div>
+    <div id="game-cards" class="cards"></div>
+  </div>
+</section>
+
+<!-- RESULTS -->
+<section id="scr-results" class="screen">
+  <div class="panel">
+    <h2 id="res-title"></h2>
+    <p id="res-text"></p>
+    <ul id="res-stats" class="players"></ul>
+    <div class="menu">
+      <button class="big" id="res-again">Play Again</button>
+      <button class="big alt" id="res-menu">Main Menu</button>
+    </div>
+  </div>
+</section>
+
+<div id="mic-overlay" class="overlay hidden">
+  <div class="panel">
+    <h2>🎤 Can I listen?</h2>
+    <p>Evil Gary can only be beaten with music. Allow microphone access so the game can hear which note you play.</p>
+    <p class="hint">Audio stays on your device and is never uploaded.</p>
+    <div class="menu">
+      <button class="big" id="mic-allow">Allow microphone</button>
+      <button class="big alt" id="mic-skip">Use keyboard / touch instead</button>
+    </div>
+    <p id="mic-error" class="error"></p>
+  </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
