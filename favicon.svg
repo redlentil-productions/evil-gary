@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="14" fill="#2a1f45"/>
+  <!-- ears -->
+  <path d="M12 30 L15 12 L27 23 Z" fill="#55525e"/>
+  <path d="M52 30 L49 12 L37 23 Z" fill="#55525e"/>
+  <path d="M15.5 26 L17 17 L23 23 Z" fill="#e79bb4"/>
+  <path d="M48.5 26 L47 17 L41 23 Z" fill="#e79bb4"/>
+  <!-- head -->
+  <ellipse cx="32" cy="38" rx="21" ry="18" fill="#55525e"/>
+  <!-- top hat -->
+  <rect x="17" y="17" width="30" height="4" rx="2" fill="#111"/>
+  <rect x="22" y="2" width="20" height="16" rx="1.5" fill="#111"/>
+  <rect x="22" y="12" width="20" height="4" fill="#9b4dd6"/>
+  <!-- angry brows -->
+  <path d="M15 30 L28 34" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+  <path d="M49 30 L36 34" stroke="#111" stroke-width="3" stroke-linecap="round"/>
+  <!-- eyes -->
+  <circle cx="23" cy="39" r="5.5" fill="#ffd23f"/>
+  <circle cx="41" cy="39" r="5.5" fill="#ffd23f"/>
+  <ellipse cx="23" cy="39" rx="1.6" ry="4.2" fill="#d62828"/>
+  <ellipse cx="41" cy="39" rx="1.6" ry="4.2" fill="#d62828"/>
+  <!-- monocle -->
+  <circle cx="23" cy="39" r="8" fill="none" stroke="#e0b030" stroke-width="2.2"/>
+  <!-- nose and frown -->
+  <path d="M29.5 46 L34.5 46 L32 49 Z" fill="#e79bb4"/>
+  <path d="M26 54 Q32 50 38 54" fill="none" stroke="#111" stroke-width="2" stroke-linecap="round"/>
+</svg>
