@@ -42,6 +42,7 @@ make sure `data/` is writable, and enable SSL: browsers only allow microphone ac
 Local testing: `php -S localhost:8000` and open http://localhost:8000.
 
 ### Current deployment
-The subdomain's document root holds an `.htaccess` that rewrites every request into `app/`, which is a
-Git checkout of this branch (Hostinger "Deploy website Git repository", directory `app`). Redeploying
-just pulls the branch again. Requests for `.git` are blocked with a 403.
+The subdomain's document root holds an `.htaccess` that rewrites every request into `main/`, which is a
+Git checkout of the `main` branch (Hostinger "Deploy website Git repository", directory `main`). Redeploying
+just pulls the branch again. Requests for `.git` are blocked with a 403. An older checkout in `app/`
+is no longer served.
