@@ -143,3 +143,8 @@ button.small { background: #0004; color: #fff; border: 0; border-radius: 8px; pa
 }
 .panel .card { background: #fff; border-color: #e8dac2; }
 .panel .card.hit, .panel .card.lit { border-color: var(--good); background: #e6ffef; }
+.card.here { border-color: #b6ff5c; background: #f3ffe0; }
+.card.target { box-shadow: 0 4px 0 #0005, 0 0 0 3px #8b2fc9; }
+.card.here.target { background: #fff3c4; border-color: #ffb020; }
+.card.safe { background: #dcffe9; border-color: var(--good); animation: wobble .4s ease-in-out infinite alternate; }
+.card.danger { opacity: .75; }

@@ -1,6 +1,9 @@
 /* Evil Gary: Recorder Showdown
  * ------------------------------------------------------------
- * Play the note shown on each card to perform that action.
+ * The battlefield is a treble staff. Each line and space is a row.
+ *  - Play a note to move your cat to that row.
+ *  - Play the note of the row you're sitting on to fire along it.
+ *  - Hold that note to charge a Power Meow.
  * Pitch detection listens for the note NAME (pitch class), so any octave of
  * any instrument works. Transposing instruments are handled via settings.
  */
@@ -10,31 +13,24 @@
  * Constants
  * ============================================================ */
 const W = 1000, H = 480;
-const laneY = l => 125 + l * 125;
-
-const ACTIONS = {
-  attack: { label: 'Attack', icon: '⚔️' },
-  up:     { label: 'Move Up', icon: '⬆️' },
-  down:   { label: 'Move Down', icon: '⬇️' },
-  shield: { label: 'Shield', icon: '🛡️' },
-  heal:   { label: 'Purr / Heal', icon: '💚' },
-  power:  { label: 'Power Meow', icon: '💥' },
-  retune: { label: 'Retune', icon: '🔧' },
-};
-const CD = { attack: 0.35, up: 0.12, down: 0.12, shield: 3, heal: 6, power: 8, retune: 1 };
-const BASEMAP = { B: 'attack', A: 'up', G: 'down', C: 'shield', D: 'heal', E: 'power', F: 'retune' };
-const DIFF = {
-  easy:   { letters: ['G', 'A', 'B'], hp: 1, spd: 0.85, atk: 2.7, sour: 10, shriek: false, scramble: false },
-  medium: { letters: ['G', 'A', 'B', 'C', 'D'], hp: 1.25, spd: 1, atk: 2.3, sour: 12, shriek: true, scramble: false },
-  hard:   { letters: ['E', 'F', 'G', 'A', 'B', 'C', 'D'], hp: 1.5, spd: 1.15, atk: 2.0, sour: 14, shriek: true, scramble: true },
-};
-// Written pitch on the treble staff (recorder-friendly range E4..D5).
+const ROW_PX = 50, BASE_Y = 440;              // bottom staff line (E4) at y=440
+const rowY = r => BASE_Y - r * ROW_PX;        // row 0 = E4 … row 6 = D5, row 8 = F5 (top line)
+const ROW_LETTER = ['E', 'F', 'G', 'A', 'B', 'C', 'D'];
 const STEP = { E: 0, F: 1, G: 2, A: 3, B: 4, C: 5, D: 6 };
-const WRITTEN_OCT = { E: 4, F: 4, G: 4, A: 4, B: 4, C: 5, D: 5 };
+const ROW_DESC = { E: '1st line', F: '1st space', G: '2nd line', A: '2nd space', B: '3rd line', C: '3rd space', D: '4th line' };
 const LETTER_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const PC_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
 // Soprano recorder, baroque fingering. 0 = thumb hole, 1..7 = front holes.
 const FING = { E: [0, 1, 2, 3, 4, 5, 6], F: [0, 1, 2, 3, 4, 6, 7], G: [0, 1, 2, 3], A: [0, 1, 2], B: [0, 1], C: [0, 2], D: [2] };
+const MOVE_SPEED = 7;        // rows per second
+const ARRIVED = 0.2;         // how close (in rows) counts as "sitting on" the row
+const CHARGE_MS = 1200;      // hold the note this long for a Power Meow
+const CD = { fire: 0.3, power: 4 };
+const DIFF = {
+  easy:   { rows: [2, 3, 4], hp: 1, spd: 0.85, atk: 2.6, sour: 10, wall: false },
+  medium: { rows: [2, 3, 4, 5, 6], hp: 1.2, spd: 1, atk: 2.2, sour: 12, wall: true },
+  hard:   { rows: [0, 1, 2, 3, 4, 5, 6], hp: 1.4, spd: 1.15, atk: 1.9, sour: 14, wall: true },
+};
 const INSTRUMENTS = {
   recorder: { name: 'Soprano / tenor recorder', t: 0, fing: true },
   alto:     { name: 'Alto recorder (reads concert pitch)', t: 0, fing: false },
@@ -84,7 +80,7 @@ function audio() {
 }
 
 // Gary's notes are "gated": the mic ignores those pitch classes while he plays
-// (unless the player wears headphones), so he can't trigger your actions.
+// (unless the player wears headphones), so he can't move or fire your cat.
 const garyGate = [];
 
 function recorderNote(midi, t0, dur, vol = 0.18, sour = false) {
@@ -115,32 +111,33 @@ function noise(t0, dur, vol, freq, q = 1, sweepTo = null) {
   s.connect(bp); bp.connect(g); g.connect(master);
   s.start(t0, Math.random() * 0.5); s.stop(t0 + dur + 0.02);
 }
-function playGary(notes, dur, sour) {
+function playGary(notes, dur, sour, chord) {
   const ac = audio();
-  let t = ac.currentTime + 0.02;
+  const t = ac.currentTime + 0.02;
   const nowMs = performance.now();
   notes.forEach((m, i) => {
-    recorderNote(m, t, dur * 0.95, 0.16, sour);
-    garyGate.push({ pc: ((m % 12) + 12) % 12, from: nowMs + i * dur * 1000, until: nowMs + (i + 1) * dur * 1000 + 180 });
-    t += dur;
+    const off = chord ? 0 : i * dur;
+    recorderNote(m, t + off, dur * 0.95, chord ? 0.09 : 0.16, sour);
+    garyGate.push({ pc: ((m % 12) + 12) % 12, from: nowMs + off * 1000, until: nowMs + (off + dur) * 1000 + 180 });
   });
 }
 const SFX = {
   shoot: () => { const t = audio().currentTime; noise(t, 0.12, 0.25, 3000, 2, 6000); },
   power: () => { const t = audio().currentTime; noise(t, 0.4, 0.4, 400, 1, 4000); },
   hit:   () => { const t = audio().currentTime; noise(t, 0.15, 0.5, 300, 1, 120); },
-  block: () => { const t = audio().currentTime; noise(t, 0.08, 0.35, 5000, 6); noise(t + 0.05, 0.12, 0.25, 7000, 8); },
   heal:  () => { const t = audio().currentTime; for (let i = 0; i < 4; i++) noise(t + i * 0.07, 0.07, 0.15, 180, 4); },
   clash: () => { const t = audio().currentTime; noise(t, 0.1, 0.3, 2000, 5, 800); },
-  shriek:() => { const t = audio().currentTime; noise(t, 0.6, 0.5, 2500, 0.7, 500); },
-  move:  () => { const t = audio().currentTime; noise(t, 0.06, 0.08, 1500, 2); },
+  wall:  () => { const t = audio().currentTime; noise(t, 0.6, 0.5, 2500, 0.7, 500); },
+  move:  () => { const t = audio().currentTime; noise(t, 0.06, 0.06, 1500, 2); },
 };
 
 /* ============================================================
- * Microphone pitch detection (YIN)
+ * Note input: microphone (YIN pitch detection), keyboard, touch
  * ============================================================ */
 const mic = { on: false, decided: false, analyser: null, buf: null, level: 0, pc: -1, cents: 0, freq: 0 };
-const det = { cand: -1, count: 0, active: -1, silent: 0, lastFire: 0 };
+const det = { cand: -1, count: 0, active: -1, gap: 0 };
+// The note currently being held (from any input), for charging Power Meows.
+const held = { letter: null, since: 0, charged: false, src: null };
 
 async function enableMic() {
   const ac = audio();
@@ -184,6 +181,12 @@ function yin(buf, sr) {
   return { rms, freq: sr / better };
 }
 
+function pcToLetter(pc) {
+  const inst = INSTRUMENTS[settings.instrument] || INSTRUMENTS.recorder;
+  const written = (pc - inst.t + 12) % 12;
+  return Object.keys(LETTER_PC).find(k => LETTER_PC[k] === written) || null;
+}
+
 function pollMic() {
   if (!mic.on) return;
   mic.analyser.getFloatTimeDomainData(mic.buf);
@@ -205,19 +208,38 @@ function pollMic() {
   }
   mic.pc = pc;
   if (pc === det.cand) det.count++; else { det.cand = pc; det.count = 1; }
-  const now = performance.now();
   if (pc >= 0 && det.count >= 3) {
-    det.silent = 0;
-    if (det.active !== pc || now - det.lastFire > 450) {
-      det.active = pc; det.lastFire = now;
-      const inst = INSTRUMENTS[settings.instrument] || INSTRUMENTS.recorder;
-      const written = (pc - inst.t + 12) % 12;
-      const letter = Object.keys(LETTER_PC).find(k => LETTER_PC[k] === written);
-      if (letter) onNote(letter, 'mic');
+    // A new note starts when the pitch changes, or when the same pitch comes
+    // back after a short break (tonguing "tu-tu-tu" re-articulates the note).
+    if (det.active !== pc || det.gap >= 2) {
+      det.active = pc;
+      const letter = pcToLetter(pc);
+      if (letter) noteOn(letter, 'mic'); else noteOff('mic');
     }
-  } else if (++det.silent > 3) {
-    det.active = -1;
+    det.gap = 0;
+  } else if (pc < 0) {
+    det.gap++;
+    if (det.gap > 6 && det.active >= 0) { det.active = -1; noteOff('mic'); }
   }
+}
+
+function noteOn(letter, src) {
+  held.letter = letter; held.since = performance.now(); held.charged = false; held.src = src;
+  onNote(letter, 'n');
+}
+function noteOff(src) {
+  if (src === undefined || held.src === src) held.letter = null;
+}
+function checkCharge() {
+  if (!held.letter || held.charged) return;
+  if (performance.now() - held.since >= CHARGE_MS) {
+    held.charged = true;
+    onNote(held.letter, 'p');
+  }
+}
+function chargeLevel() {
+  if (!held.letter || held.charged) return 0;
+  return clamp((performance.now() - held.since) / CHARGE_MS, 0, 1);
 }
 
 /* ============================================================
@@ -249,33 +271,32 @@ function fingeringSVG(letter) {
 }
 
 /* ============================================================
- * Action cards (shown under the arena and on the practice page)
+ * Note cards (under the arena and on the practice page)
  * ============================================================ */
 function buildCards(container, letters) {
   container.innerHTML = '';
   const inst = INSTRUMENTS[settings.instrument] || INSTRUMENTS.recorder;
   const cards = {};
-  const order = ['E', 'F', 'G', 'A', 'B', 'C', 'D'].filter(l => letters.includes(l));
+  const order = ROW_LETTER.filter(l => letters.includes(l));
   for (const l of order) {
     const el = document.createElement('div');
     el.className = 'card';
     el.innerHTML = `<span class="key">${l}</span><div class="act"></div>
       <div class="figs">${staffSVG(l)}${inst.fing && settings.fingering ? fingeringSVG(l) : ''}</div>
-      <div class="nn">play <b>${l}</b> <small>(${l}${WRITTEN_OCT[l]})</small></div>`;
-    el.addEventListener('pointerdown', e => { e.preventDefault(); audio(); onNote(l, 'tap'); });
+      <div class="nn">play <b>${l}</b> <small>(${ROW_DESC[l]})</small></div>`;
+    const up = e => { e.preventDefault(); noteOff('tap'); };
+    el.addEventListener('pointerdown', e => { e.preventDefault(); audio(); noteOn(l, 'tap'); });
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointerleave', up);
+    el.addEventListener('pointercancel', up);
     container.appendChild(el);
     cards[l] = el;
   }
   return cards;
 }
-function setCardActions(cards, map, scrambled) {
-  for (const l in cards) {
-    const a = map[l];
-    const html = a ? `${ACTIONS[a].icon} ${ACTIONS[a].label}` : '';
-    const act = cards[l].querySelector('.act');
-    if (act.innerHTML !== html) act.innerHTML = html;
-    cards[l].classList.toggle('scrambled', !!scrambled && l !== 'F');
-  }
+function setCardLabel(el, html) {
+  const act = el.querySelector('.act');
+  if (act.innerHTML !== html) act.innerHTML = html;
 }
 function flashCard(cards, l) {
   const el = cards && cards[l];
@@ -301,14 +322,13 @@ function renderTuner(el) {
 const Sim = {
   create(mode, diff, plist) {
     const D = DIFF[diff];
-    const map = {};
-    D.letters.forEach(l => (map[l] = BASEMAP[l]));
     const st = {
-      mode, diff, t: 0, seq: 0, ev: [], map, scr: 0, players: {}, order: [], proj: [], nid: 1,
-      countdown: 3.5, over: null,
-      gary: { lane: 1, x: mode === 'coop' ? 860 : 500, hp: 1, max: 1, moveT: 2.5, atkT: 2.5, shriekT: rand(12, 16),
-              scrT: rand(18, 24), shriek: 0, phase: 0, say: '', sayT: 0, queue: [], hurt: 0 },
+      mode, diff, rows: D.rows.slice(), t: 0, seq: 0, ev: [], players: {}, order: [], proj: [], items: [], nid: 1,
+      countdown: 3.5, over: null, itemT: rand(8, 12),
+      gary: { row: D.rows[Math.floor(D.rows.length / 2)], pos: 0, x: mode === 'coop' ? 870 : 500, hp: 1, max: 1,
+              moveT: 2.5, atkT: 2.5, wallT: rand(12, 16), wall: null, phase: 0, say: '', sayT: 0, queue: [], hurt: 0 },
     };
+    st.gary.pos = st.gary.row;
     plist.forEach(p => Sim.addPlayer(st, p));
     const n = Math.max(1, st.order.length);
     st.gary.max = st.gary.hp = Math.round(180 * D.hp * (1 + 0.55 * (n - 1)));
@@ -324,9 +344,10 @@ const Sim = {
       st.order.forEach(id => c[st.players[id].team]++);
       team = c[0] <= c[1] ? 0 : 1;
     }
+    const row = st.rows[st.order.length % st.rows.length];
     st.players[p.id] = {
-      id: p.id, name: p.name, color: p.color, team, lane: st.order.length % 3, hp: 100, max: 100,
-      shield: 0, down: false, cd: {}, x: 0, s: { dmg: 0, notes: 0, blocks: 0, heals: 0 },
+      id: p.id, name: p.name, color: p.color, team, row, pos: row, hp: 100, max: 100,
+      down: false, rev: 0, cd: {}, x: 0, s: { dmg: 0, notes: 0, shots: 0, fish: 0 },
     };
     st.order.push(p.id);
     Sim.layout(st);
@@ -341,109 +362,71 @@ const Sim = {
     const k = [0, 0];
     for (const id of st.order) {
       const p = st.players[id], i = k[p.team]++;
-      p.x = p.team === 0 ? 75 + (i % 5) * 46 : 925 - (i % 5) * 46;
+      p.x = p.team === 0 ? 120 + (i % 4) * 52 : 880 - (i % 4) * 52;
     }
   },
   ev(st, o) { o.s = ++st.seq; st.ev.push(o); if (st.ev.length > 30) st.ev.shift(); },
   say(st, txt, dur = 3) { st.gary.say = txt; st.gary.sayT = dur; },
   alive(st, team) { return st.order.map(id => st.players[id]).filter(p => !p.down && (team === undefined || p.team === team)); },
+  arrived(p) { return Math.abs(p.pos - p.row) < ARRIVED; },
 
-  input(st, pid, letter) {
+  // kind: 'n' = a note was played, 'p' = the note was held long enough for a Power Meow
+  input(st, pid, letter, kind) {
     const p = st.players[pid];
     if (!p || p.down || st.over || st.countdown > 0) return;
-    const a = st.map[letter];
-    if (!a) return;
+    const r = STEP[letter];
+    if (r === undefined || !st.rows.includes(r)) return;
     p.s.notes++;
-    if ((p.cd[a] || 0) > 0) return;
-    p.cd[a] = CD[a];
+    if (kind === 'n' && r !== p.row) {
+      p.row = r;                       // glide to the new line/space
+      Sim.ev(st, { t: 'fx', k: 'move' });
+      return;
+    }
+    if (r !== p.row || !Sim.arrived(p)) return;   // can't fire until you're sitting on it
     const dir = p.team === 0 ? 1 : -1;
-    const y = laneY(p.lane);
-    switch (a) {
-      case 'attack':
-        st.proj.push({ id: st.nid++, k: 'note', x: p.x + dir * 34, lane: p.lane, vx: dir * 720, dmg: 8, team: p.team, o: pid, c: p.color });
-        Sim.ev(st, { t: 'fx', k: 'shoot' });
-        break;
-      case 'power':
-        st.proj.push({ id: st.nid++, k: 'power', x: p.x + dir * 34, lane: p.lane, vx: dir * 560, dmg: 24, team: p.team, o: pid, c: p.color });
-        Sim.ev(st, { t: 'fx', k: 'power', x: p.x, y, txt: 'MEOW!', c: '#ffd23f' });
-        break;
-      case 'up': p.lane = Math.max(0, p.lane - 1); Sim.ev(st, { t: 'fx', k: 'move' }); break;
-      case 'down': p.lane = Math.min(2, p.lane + 1); Sim.ev(st, { t: 'fx', k: 'move' }); break;
-      case 'shield': p.shield = 1.6; Sim.ev(st, { t: 'fx', k: 'move' }); break;
-      case 'heal': {
-        const before = p.hp;
-        p.hp = Math.min(p.max, p.hp + 15);
-        p.s.heals += p.hp - before;
-        Sim.ev(st, { t: 'fx', k: 'heal', x: p.x, y: y - 50, txt: '+15 purr', c: '#3cc47c' });
-        for (const id of st.order) {
-          const q = st.players[id];
-          if (q === p || q.team !== p.team || q.lane !== p.lane) continue;
-          if (q.down) {
-            q.down = false; q.hp = 35; p.s.heals += 35;
-            Sim.ev(st, { t: 'fx', k: 'heal', x: q.x, y: y - 50, txt: 'REVIVED!', c: '#3cc47c' });
-            Sim.ev(st, { t: 'banner', txt: `${p.name} purred ${q.name} back to life!` });
-          } else {
-            const b = q.hp; q.hp = Math.min(q.max, q.hp + 10); p.s.heals += q.hp - b;
-            Sim.ev(st, { t: 'fx', k: 'heal', x: q.x, y: y - 50, txt: '+10', c: '#3cc47c' });
-          }
-        }
-        break;
-      }
-      case 'retune':
-        if (st.scr > 0) {
-          Sim.unscramble(st);
-          Sim.ev(st, { t: 'banner', txt: `🔧 ${p.name} retuned everyone!` });
-        }
-        break;
+    if (kind === 'n') {
+      if (p.cd.fire > 0) return;
+      p.cd.fire = CD.fire;
+      p.s.shots++;
+      st.proj.push({ id: st.nid++, k: 'note', x: p.x + dir * 30, row: r, vx: dir * 720, dmg: 8, team: p.team, o: pid, c: p.color });
+      Sim.ev(st, { t: 'fx', k: 'shoot' });
+    } else if (kind === 'p') {
+      if (p.cd.power > 0) return;
+      p.cd.power = CD.power;
+      p.s.shots++;
+      st.proj.push({ id: st.nid++, k: 'power', x: p.x + dir * 30, row: r, vx: dir * 560, dmg: 24, team: p.team, o: pid, c: p.color });
+      Sim.ev(st, { t: 'fx', k: 'power', x: p.x, y: rowY(r) - 40, txt: 'POWER MEOW!', c: '#ffd23f' });
     }
   },
 
-  scramble(st) {
-    const D = DIFF[st.diff];
-    const letters = D.letters.filter(l => l !== 'F');
-    const acts = letters.map(l => BASEMAP[l]);
-    let tries = 0;
-    do {
-      for (let i = acts.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [acts[i], acts[j]] = [acts[j], acts[i]]; }
-    } while (tries++ < 20 && acts.some((a, i) => a === BASEMAP[letters[i]]));
-    letters.forEach((l, i) => (st.map[l] = acts[i]));
-    st.scr = 12;
-    Sim.say(st, 'Your notes are MINE now!', 3);
-    Sim.ev(st, { t: 'gary', n: [96, 95, 94, 93, 92, 91, 90, 89], d: 0.09 });
-    Sim.ev(st, { t: 'banner', txt: '🌀 SCRAMBLED! Read your cards… or play F to retune' });
-  },
-  unscramble(st) {
-    st.scr = 0;
-    DIFF[st.diff].letters.forEach(l => (st.map[l] = BASEMAP[l]));
-  },
-
-  fireSour(st, lane) {
+  fireSour(st, row, fast) {
     const D = DIFF[st.diff], g = st.gary;
-    const spd = 250 * D.spd * (1 + 0.18 * g.phase);
+    const spd = 250 * D.spd * (1 + 0.18 * g.phase) * (fast ? 1.25 : 1);
     if (st.mode === 'coop') {
-      st.proj.push({ id: st.nid++, k: 'sour', x: g.x - 70, lane, vx: -spd, dmg: D.sour });
+      st.proj.push({ id: st.nid++, k: 'sour', x: g.x - 60, row, vx: -spd, dmg: D.sour });
     } else {
-      st.proj.push({ id: st.nid++, k: 'sour', x: 470, lane, vx: -spd * 0.8, dmg: D.sour });
-      st.proj.push({ id: st.nid++, k: 'sour', x: 530, lane, vx: spd * 0.8, dmg: D.sour });
+      st.proj.push({ id: st.nid++, k: 'sour', x: 470, row, vx: -spd * 0.8, dmg: D.sour });
+      st.proj.push({ id: st.nid++, k: 'sour', x: 530, row, vx: spd * 0.8, dmg: D.sour });
     }
-    // Sour notes are out-of-key accidentals (F#, C#, Eb, G#), so they never
-    // collide with the natural notes players use.
-    Sim.ev(st, { t: 'gary', n: [pick([90, 85, 87, 92])], d: 0.28, sour: 1 });
+  },
+  // Sour notes are out-of-key accidentals (F#, C#, Eb, G#), so they never
+  // sound like the natural notes players use to move and fire.
+  sourSound(st, count = 1) {
+    const pool = [90, 85, 87, 92];
+    const start = Math.floor(Math.random() * 4);
+    const n = [];
+    for (let i = 0; i < count; i++) n.push(pool[(start + i) % 4]);
+    Sim.ev(st, { t: 'gary', n, d: count > 1 ? 0.4 : 0.28, sour: 1, chord: count > 1 ? 1 : 0 });
   },
 
   hurtPlayer(st, p, dmg, src) {
-    if (p.shield > 0) {
-      p.s.blocks++;
-      Sim.ev(st, { t: 'fx', k: 'block', x: p.x, y: laneY(p.lane) - 40, txt: 'BLOCKED', c: '#8fd3ff' });
-      return;
-    }
     p.hp -= dmg;
-    Sim.ev(st, { t: 'fx', k: 'hit', x: p.x, y: laneY(p.lane) - 40, txt: '-' + dmg, c: '#ff6b6b' });
+    Sim.ev(st, { t: 'fx', k: 'hit', x: p.x, y: rowY(p.pos) - 40, txt: '-' + dmg, c: '#ff6b6b' });
     if (src && st.players[src]) st.players[src].s.dmg += dmg;
     if (p.hp <= 0) {
-      p.hp = 0; p.down = true; p.shield = 0;
-      const canRevive = DIFF[st.diff].letters.includes('D');
-      Sim.ev(st, { t: 'banner', txt: `😿 ${p.name} is napping!` + (canRevive ? ' Purr in their lane to revive.' : '') });
+      p.hp = 0; p.down = true; p.rev = 0;
+      const others = st.order.some(id => id !== p.id && st.players[id].team === p.team);
+      Sim.ev(st, { t: 'banner', txt: `😿 ${p.name} is napping!` + (others ? ` Sit on ${ROW_LETTER[Math.round(p.pos)]} to purr them awake.` : '') });
     } else if (!src && Math.random() < 0.25) {
       Sim.say(st, pick(TAUNTS), 2.5);
     }
@@ -464,66 +447,102 @@ const Sim = {
       else if (after !== before && after <= 3) Sim.ev(st, { t: 'banner', txt: String(after) });
       return;
     }
+    const coop = st.mode === 'coop';
+
+    // Players glide toward the row of the note they last played.
     for (const id of st.order) {
       const p = st.players[id];
       for (const k in p.cd) { p.cd[k] -= dt; if (p.cd[k] <= 0) delete p.cd[k]; }
-      if (p.shield > 0) p.shield = Math.max(0, p.shield - dt);
+      if (!p.down) {
+        const d = p.row - p.pos, m = MOVE_SPEED * dt;
+        p.pos = Math.abs(d) <= m ? p.row : p.pos + Math.sign(d) * m;
+      }
     }
-    if (st.scr > 0) {
-      st.scr -= dt;
-      if (st.scr <= 0) { Sim.unscramble(st); Sim.ev(st, { t: 'banner', txt: 'Notes are back to normal.' }); }
+    // Purr a napping teammate awake by sitting on their row.
+    for (const id of st.order) {
+      const p = st.players[id];
+      if (!p.down) continue;
+      const helper = Sim.alive(st, p.team).find(q => q.row === Math.round(p.pos) && Sim.arrived(q));
+      if (helper) {
+        p.rev += dt;
+        if (p.rev >= 2) {
+          p.down = false; p.hp = 35; p.row = Math.round(p.pos); p.pos = p.row;
+          Sim.ev(st, { t: 'fx', k: 'heal', x: p.x, y: rowY(p.pos) - 50, txt: 'PURRED AWAKE!', c: '#3cc47c' });
+          Sim.ev(st, { t: 'banner', txt: `${helper.name} purred ${p.name} awake!` });
+        }
+      } else p.rev = Math.max(0, p.rev - dt);
     }
+    // Fish: a snack appears on a row; play that note to grab it.
+    if ((st.itemT -= dt) <= 0) {
+      st.itemT = rand(9, 14);
+      st.items.push({ id: st.nid++, row: pick(st.rows), life: 7 });
+    }
+    for (const it of st.items) {
+      it.life -= dt;
+      const q = Sim.alive(st).find(p => p.row === it.row && Sim.arrived(p));
+      if (q && it.life > 0) {
+        it.life = 0;
+        q.hp = Math.min(q.max, q.hp + 20); q.s.fish++;
+        Sim.ev(st, { t: 'fx', k: 'heal', x: q.x, y: rowY(it.row) - 50, txt: '🐟 +20', c: '#3cc47c' });
+      }
+    }
+    st.items = st.items.filter(it => it.life > 0);
 
+    // Evil Gary
     const alive = Sim.alive(st);
-    const coop = st.mode === 'coop';
     if (g.hp > 0 && alive.length) {
       const speed = 1 - 0.15 * g.phase;
       if (coop) {
         g.moveT -= dt;
-        if (g.moveT <= 0) {
-          g.lane = Math.random() < 0.6 ? pick(alive).lane : Math.floor(Math.random() * 3);
-          g.moveT = rand(1.6, 3.2) * speed;
+        if (g.moveT <= 0 && !g.wall) {
+          g.row = Math.random() < 0.6 ? pick(alive).row : pick(st.rows);
+          g.moveT = rand(1.8, 3.4) * speed;
         }
+        const d = g.row - g.pos, m = 5 * dt;
+        g.pos = Math.abs(d) <= m ? g.row : g.pos + Math.sign(d) * m;
       }
       for (let i = g.queue.length - 1; i >= 0; i--) {
-        if (st.t >= g.queue[i].at) { Sim.fireSour(st, g.queue[i].lane); g.queue.splice(i, 1); }
+        if (st.t >= g.queue[i].at) { Sim.fireSour(st, g.queue[i].row); Sim.sourSound(st); g.queue.splice(i, 1); }
       }
       g.atkT -= dt;
-      if (g.atkT <= 0) {
+      if (g.atkT <= 0 && !g.wall) {
         const r = Math.random();
-        if (coop && r < 0.2 && st.diff !== 'easy') {
-          // Volley: every lane but one. Dodge into the gap!
-          const open = Math.floor(Math.random() * 3);
-          for (let l = 0; l < 3; l++) if (l !== open) Sim.fireSour(st, l);
-          Sim.say(st, 'Dodge THIS!', 1.8);
-        } else if (r < 0.2 + 0.15 * g.phase) {
-          const lane = coop ? g.lane : Math.floor(Math.random() * 3);
-          for (let i = 0; i < 3; i++) g.queue.push({ at: st.t + i * 0.28, lane });
+        const attackRow = () => (coop ? g.row : pick(st.rows));
+        if (st.diff !== 'easy' && r < 0.22) {
+          // Chord: two rows at once.
+          const rows = st.rows.slice().sort(() => Math.random() - 0.5).slice(0, 2);
+          rows.forEach(row => Sim.fireSour(st, row));
+          Sim.sourSound(st, 2);
+          if (Math.random() < 0.5) Sim.say(st, 'Have a CHORD!', 1.8);
+        } else if (r < 0.32 + 0.15 * g.phase) {
+          const row = attackRow();
+          for (let i = 0; i < 3; i++) g.queue.push({ at: st.t + i * 0.3, row });
         } else {
-          Sim.fireSour(st, coop ? g.lane : Math.floor(Math.random() * 3));
+          Sim.fireSour(st, attackRow());
+          Sim.sourSound(st);
         }
         const crowd = coop ? 1 / (1 + 0.2 * (alive.length - 1)) : 1.7;
         g.atkT = D.atk * speed * crowd * rand(0.8, 1.2);
       }
-      if (D.shriek) {
-        if (g.shriek > 0) {
-          g.shriek -= dt;
-          if (g.shriek <= 0) {
-            Sim.ev(st, { t: 'fx', k: 'shriek' });
-            Sim.ev(st, { t: 'gary', n: [97, 99, 97, 99, 97, 99, 101], d: 0.07, sour: 1 });
-            for (const p of Sim.alive(st)) Sim.hurtPlayer(st, p, Math.round(D.sour * 2.2));
+      // Glissando wall: every row but one. The banner tells you the safe note.
+      if (D.wall) {
+        if (g.wall) {
+          g.wall.t -= dt;
+          if (g.wall.t <= 0) {
+            for (const row of st.rows) if (row !== g.wall.safe) Sim.fireSour(st, row, true);
+            Sim.ev(st, { t: 'fx', k: 'wall' });
+            Sim.ev(st, { t: 'gary', n: [85, 87, 90, 92, 94, 97], d: 0.06, sour: 1 });
+            g.wall = null;
+            g.atkT = Math.max(g.atkT, 1.2);
           }
-        } else if ((g.shriekT -= dt) <= 0) {
-          g.shriek = 2.4;
-          g.shriekT = rand(13, 19);
+        } else if ((g.wallT -= dt) <= 0) {
+          g.wallT = rand(13, 19) * speed;
+          const safe = pick(st.rows);
+          g.wall = { t: 2.6, safe };
           Sim.say(st, '*deep breath*…', 2.4);
-          Sim.ev(st, { t: 'banner', txt: '😱 SHRIEK INCOMING! SHIELD UP! ({shield})' });
+          Sim.ev(st, { t: 'banner', txt: `🌊 GLISSANDO WALL! Get to ${ROW_LETTER[safe]}!` });
           Sim.ev(st, { t: 'gary', n: [73, 75, 78], d: 0.18 });
         }
-      }
-      if (D.scramble && st.scr <= 0 && (g.scrT -= dt) <= 0) {
-        g.scrT = rand(18, 26);
-        Sim.scramble(st);
       }
     }
 
@@ -534,14 +553,14 @@ const Sim = {
       if (dead.has(pr.id)) continue;
       if (pr.k === 'sour') {
         for (const p of Sim.alive(st)) {
-          if (p.lane === pr.lane && Math.abs(pr.x - p.x) < 26) { Sim.hurtPlayer(st, p, pr.dmg); dead.add(pr.id); break; }
+          if (Math.abs(p.pos - pr.row) < 0.5 && Math.abs(pr.x - p.x) < 24) { Sim.hurtPlayer(st, p, pr.dmg); dead.add(pr.id); break; }
         }
       } else {
         if (coop) {
-          if (g.hp > 0 && pr.lane === g.lane && pr.x >= g.x - 45 && pr.x <= g.x + 40) {
+          if (g.hp > 0 && Math.abs(g.pos - pr.row) < 0.5 && pr.x >= g.x - 40 && pr.x <= g.x + 40) {
             g.hp = Math.max(0, g.hp - pr.dmg); g.hurt = 0.25; dead.add(pr.id);
             if (st.players[pr.o]) st.players[pr.o].s.dmg += pr.dmg;
-            Sim.ev(st, { t: 'fx', k: 'hit', x: g.x, y: laneY(g.lane) - 80, txt: '-' + pr.dmg, c: '#b6ff5c' });
+            Sim.ev(st, { t: 'fx', k: 'hit', x: g.x, y: rowY(g.pos) - 70, txt: '-' + pr.dmg, c: '#b6ff5c' });
             const ph = g.hp / g.max < 0.34 ? 2 : g.hp / g.max < 0.67 ? 1 : 0;
             if (ph > g.phase && g.hp > 0) {
               g.phase = ph;
@@ -552,20 +571,20 @@ const Sim = {
           }
         } else {
           for (const p of Sim.alive(st)) {
-            if (p.team !== pr.team && p.lane === pr.lane && Math.abs(pr.x - p.x) < 26) {
+            if (p.team !== pr.team && Math.abs(p.pos - pr.row) < 0.5 && Math.abs(pr.x - p.x) < 24) {
               Sim.hurtPlayer(st, p, pr.dmg, pr.o); dead.add(pr.id); break;
             }
           }
         }
-        // Notes can shoot down incoming notes.
+        // Your notes can shoot down incoming notes on the same row.
         if (!dead.has(pr.id)) {
           for (const q of st.proj) {
-            if (q === pr || dead.has(q.id) || q.lane !== pr.lane) continue;
+            if (q === pr || dead.has(q.id) || q.row !== pr.row) continue;
             const opposing = q.k === 'sour' || (q.team !== undefined && q.team !== pr.team);
             if (!opposing || Math.sign(q.vx) === Math.sign(pr.vx) || Math.abs(q.x - pr.x) > 22) continue;
             dead.add(q.id);
             if (!(pr.k === 'power' && q.k !== 'power')) dead.add(pr.id);
-            Sim.ev(st, { t: 'fx', k: 'clash', x: (q.x + pr.x) / 2, y: laneY(pr.lane) - 30, txt: '✨', c: '#fff' });
+            Sim.ev(st, { t: 'fx', k: 'clash', x: (q.x + pr.x) / 2, y: rowY(pr.row) - 30, txt: '✨', c: '#fff' });
             break;
           }
         }
@@ -578,6 +597,7 @@ const Sim = {
     if (coop) {
       if (g.hp <= 0) {
         st.over = { win: true };
+        g.wall = null;
         Sim.say(st, 'Nooo… my beautiful recorder…', 5);
         Sim.ev(st, { t: 'gary', n: [79, 78, 77, 76, 75], d: 0.3, sour: 1 });
       } else if (st.order.length && !Sim.alive(st).length) {
@@ -602,7 +622,7 @@ const Sim = {
  * Rendering
  * ============================================================ */
 const arena = $('#arena'), ctx = arena.getContext('2d');
-const view = { y: {}, garyY: laneY(1), floaters: [], flash: 0, flashC: '#fff' };
+const view = { pos: {}, garyPos: null, floaters: [], flash: 0, flashC: '#fff', clef: null };
 
 function drawCat(c, x, y, s, color, face, o = {}) {
   c.save();
@@ -680,7 +700,6 @@ function drawCat(c, x, y, s, color, face, o = {}) {
     for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(10 + i * 5, 0, 1, 0, Math.PI * 2); c.fill(); }
     c.fillStyle = o.evil ? '#3a2412' : '#e5cfa5'; c.fillRect(28, -3.5, 5, 7);
     c.restore();
-    // paw holding it
     c.fillStyle = color; c.strokeStyle = dark;
     c.beginPath(); c.ellipse(36, 6, 5, 4, 0, 0, Math.PI * 2); c.fill(); c.stroke();
   }
@@ -695,98 +714,159 @@ function bubble(c, x, y, txt) {
   c.font = 'bold 18px Trebuchet MS, sans-serif';
   const w = c.measureText(txt).width + 24;
   x = clamp(x - w / 2, 8, W - w - 8);
+  y = clamp(y, 40, H - 10);
   c.fillStyle = '#fff'; c.strokeStyle = '#2a1d3a'; c.lineWidth = 3;
   c.beginPath(); c.roundRect(x, y - 30, w, 34, 12); c.fill(); c.stroke();
   c.fillStyle = '#2a1d3a'; c.textAlign = 'left'; c.fillText(txt, x + 12, y - 7);
 }
-function drawStage(c) {
+
+// The arena: a giant treble staff. Rows (lines and spaces) are highlighted:
+// yours in green, Evil Gary's in purple, and during a glissando wall the
+// danger rows flash red and the safe row glows.
+function drawStage(c, st, myRow, t) {
   const g = c.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#3a2a5c'); g.addColorStop(1, '#22183a');
   c.fillStyle = g; c.fillRect(0, 0, W, H);
-  // spotlight
   const sp = c.createRadialGradient(W / 2, -60, 20, W / 2, 120, 520);
   sp.addColorStop(0, '#fff2'); sp.addColorStop(1, '#fff0');
   c.fillStyle = sp; c.fillRect(0, 0, W, H);
-  // lanes drawn as staves
-  for (let l = 0; l < 3; l++) {
-    const y = laneY(l) + 30;
-    c.strokeStyle = '#ffffff14'; c.lineWidth = 1;
-    for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(20, y - i * 8); c.lineTo(W - 20, y - i * 8); c.stroke(); }
+
+  const rows = st ? st.rows : [0, 1, 2, 3, 4, 5, 6];
+  const band = (row, color) => { c.fillStyle = color; c.fillRect(0, rowY(row) - ROW_PX / 2, W, ROW_PX); };
+  if (st) {
+    for (let r = 0; r < 7; r++) if (!rows.includes(r)) band(r, '#0000004d');   // off-limits rows
+    const wall = st.gary.wall;
+    if (wall) {
+      const pulse = 0.18 + 0.12 * Math.sin(t * 18);
+      for (const r of rows) band(r, r === wall.safe ? 'rgba(60,196,124,0.35)' : `rgba(255,60,60,${pulse})`);
+    } else if (st.mode === 'coop' && st.gary.hp > 0) {
+      band(st.gary.row, 'rgba(139,47,201,0.22)');
+    }
+    if (myRow !== null && myRow !== undefined) band(myRow, 'rgba(182,255,92,0.12)');
   }
+  // Big faint treble clef, curled around the G line like the real thing.
+  c.save();
+  c.globalAlpha = 0.12;
+  c.translate(-12, rowY(8) - 14 * 12.5);
+  c.scale(12.5, 12.5);
+  c.strokeStyle = '#fff'; c.lineWidth = 2.2; c.lineCap = 'round';
+  if (!view.clef) view.clef = new Path2D(CLEF);
+  c.stroke(view.clef);
+  c.restore();
+  // Staff lines: E G B D F
+  c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 3;
+  for (let i = 0; i < 5; i++) { const y = rowY(i * 2); c.beginPath(); c.moveTo(14, y); c.lineTo(W - 14, y); c.stroke(); }
+  // Row letters on the right edge
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  for (let r = 0; r < 7; r++) {
+    const on = rows.includes(r);
+    const y = rowY(r);
+    const col = on ? (r === myRow ? '#b6ff5c' : '#ffffffd0') : '#ffffff40';
+    if (r % 2 === 0) { c.fillStyle = '#2b2141'; c.beginPath(); c.arc(W - 30, y, 14, 0, Math.PI * 2); c.fill(); }
+    c.font = `bold ${on ? 22 : 16}px Trebuchet MS, sans-serif`;
+    c.fillStyle = col;
+    c.fillText(ROW_LETTER[r], W - 30, y + 1);
+  }
+  c.textBaseline = 'alphabetic';
   // curtains
   c.fillStyle = '#7a1630';
   for (const side of [0, 1]) {
     c.beginPath();
     const x0 = side ? W : 0, dir = side ? -1 : 1;
-    c.moveTo(x0, 0); c.lineTo(x0 + dir * 34, 0);
-    c.quadraticCurveTo(x0 + dir * 14, H / 2, x0 + dir * 30, H); c.lineTo(x0, H); c.fill();
+    c.moveTo(x0, 0); c.lineTo(x0 + dir * 12, 0);
+    c.quadraticCurveTo(x0 + dir * 4, H / 2, x0 + dir * 10, H); c.lineTo(x0, H); c.fill();
   }
-  c.fillStyle = '#9c1d3d'; c.fillRect(0, 0, W, 18);
 }
 
-function render(st, age, myId, t) {
+function render(st, age, myId, t, dt) {
   const c = ctx;
-  drawStage(c);
+  const me = st && st.players[myId];
+  const myRowShown = me && !me.down ? (predict.until > performance.now() ? predict.row : me.row) : null;
+  drawStage(c, st, myRowShown, t);
   if (!st) return;
   const g = st.gary;
   const coop = st.mode === 'coop';
+
+  // Fish snacks
+  for (const it of st.items) {
+    const y = rowY(it.row) + Math.sin(t * 4 + it.id) * 4;
+    c.globalAlpha = it.life < 1.5 ? 0.4 + 0.6 * Math.abs(Math.sin(t * 10)) : 1;
+    c.font = '30px serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('🐟', coop ? 360 : 500, y);
+    c.textBaseline = 'alphabetic'; c.globalAlpha = 1;
+  }
+
   // Gary
-  const gTargetY = coop ? laneY(g.lane) : 70;
-  view.garyY += (gTargetY - view.garyY) * 0.15;
-  if (g.shriek > 0) {
-    c.fillStyle = `rgba(255,60,60,${0.15 + 0.15 * Math.sin(t * 20)})`; c.fillRect(0, 0, W, H);
-  }
-  const gs = coop ? 2.0 : 1.2;
+  if (view.garyPos === null) view.garyPos = g.pos;
+  view.garyPos += (g.pos - view.garyPos) * Math.min(1, dt * 12);
+  const gy = coop ? rowY(view.garyPos) : 46;
+  const gs = coop ? 1.45 : 0.9;
   const shake = g.hurt > 0 ? (Math.random() - 0.5) * 8 : 0;
-  if (coop && g.hp <= 0) {
-    drawCat(c, g.x, view.garyY + 10, gs, '#4a4458', -1, { evil: true, down: true, t });
-  } else {
-    drawCat(c, g.x + shake, view.garyY - (coop ? 10 : 0), gs, '#4a4458', -1, { evil: true, playing: true, hurt: g.hurt > 0, t });
+  if (coop && g.hp <= 0) drawCat(c, g.x, gy, gs, '#4a4458', -1, { evil: true, down: true, t });
+  else drawCat(c, g.x + shake, gy - (coop ? 6 : 0), gs, '#4a4458', -1, { evil: true, playing: true, hurt: g.hurt > 0, t });
+  if (coop && g.hp > 0) {
+    c.font = 'bold 13px Trebuchet MS, sans-serif'; c.textAlign = 'center'; c.fillStyle = '#d9b3ff';
+    c.fillText(`🎯 ${ROW_LETTER[g.row]}`, g.x, gy + 50);
   }
-  if (g.sayT > 0 && g.say) { if (coop) bubble(c, g.x - 60, view.garyY - 105, g.say); else bubble(c, g.x + 190, view.garyY + 10, g.say); }
+  if (g.sayT > 0 && g.say) {
+    if (coop) bubble(c, g.x - 70, gy - 80, g.say); else bubble(c, g.x + 170, 52, g.say);
+  }
 
   // Players
   for (const id of st.order) {
     const p = st.players[id];
-    let lane = p.lane;
-    if (id === myId && predict.until > performance.now() && !p.down) lane = predict.lane;
-    const ty = laneY(lane);
-    view.y[id] = view.y[id] === undefined ? ty : view.y[id] + (ty - view.y[id]) * 0.3;
-    const y = view.y[id];
-    const face = p.team === 0 ? 1 : -1;
-    drawCat(c, p.x, y, 1.15, p.color, face, { down: p.down, t: t + p.x, playing: (p.cd.attack || 0) > 0.15 });
-    if (p.shield > 0) {
-      c.strokeStyle = `rgba(143,211,255,${0.5 + 0.4 * Math.sin(t * 15)})`; c.lineWidth = 4;
-      c.beginPath(); c.arc(p.x + face * 8, y - 8, 46, 0, Math.PI * 2); c.stroke();
-      c.fillStyle = 'rgba(143,211,255,0.15)'; c.fill();
+    let target = p.row;
+    if (id === myId && predict.until > performance.now() && !p.down) target = predict.row;
+    let shown = view.pos[id];
+    if (game.sim || shown === undefined || Math.abs(shown - p.pos) > 1.6) shown = p.pos;
+    if (!game.sim && !p.down) {
+      const d = target - shown, m = MOVE_SPEED * dt;
+      shown = Math.abs(d) <= m ? target : shown + Math.sign(d) * m;
     }
-    if (p.down) { c.fillStyle = '#fff'; c.font = 'bold 18px sans-serif'; c.textAlign = 'center'; c.fillText('z Z z', p.x, y - 40 - (t * 10 % 10)); }
-    // name + hp
-    c.textAlign = 'center'; c.font = `bold 13px Trebuchet MS, sans-serif`;
+    view.pos[id] = shown;
+    const y = rowY(shown);
+    const face = p.team === 0 ? 1 : -1;
+    // charge ring for your own Power Meow
+    if (id === myId && !p.down) {
+      const ch = chargeLevel();
+      if (ch > 0.15 && held.letter && STEP[held.letter] === target) {
+        c.strokeStyle = 'rgba(255,210,63,0.85)'; c.lineWidth = 5;
+        c.beginPath(); c.arc(p.x + face * 6, y - 4, 36, -Math.PI / 2, -Math.PI / 2 + ch * Math.PI * 2); c.stroke();
+      }
+    }
+    drawCat(c, p.x, y - 4, 0.8, p.color, face, { down: p.down, t: t + p.x, playing: (p.cd.fire || 0) > 0.1 });
+    if (p.down) {
+      c.fillStyle = '#fff'; c.font = 'bold 16px sans-serif'; c.textAlign = 'center';
+      c.fillText('z Z z', p.x, y - 34 - (t * 10 % 10));
+      if (p.rev > 0) { c.fillStyle = '#3cc47c'; c.fillRect(p.x - 20, y + 30, 40 * p.rev / 2, 4); }
+    }
+    c.textAlign = 'center'; c.font = 'bold 12px Trebuchet MS, sans-serif';
     c.fillStyle = id === myId ? '#b6ff5c' : '#fff';
-    c.fillText(p.name + (id === myId ? ' (you)' : ''), p.x, y - 62);
-    c.fillStyle = '#0008'; c.fillRect(p.x - 24, y + 36, 48, 6);
-    c.fillStyle = p.hp > 40 ? '#3cc47c' : '#e5484d'; c.fillRect(p.x - 24, y + 36, 48 * p.hp / p.max, 6);
-    if (st.mode === 'pvp') { c.fillStyle = p.team ? '#222' : '#f4a63a'; c.fillRect(p.x - 24, y + 43, 48, 3); }
+    c.fillText(p.name + (id === myId ? ' (you)' : ''), p.x, y - 44);
+    c.fillStyle = '#0008'; c.fillRect(p.x - 20, y + 23, 40, 5);
+    c.fillStyle = p.hp > 40 ? '#3cc47c' : '#e5484d'; c.fillRect(p.x - 20, y + 23, 40 * p.hp / p.max, 5);
+    if (st.mode === 'pvp') { c.fillStyle = p.team ? '#111' : '#f4a63a'; c.fillRect(p.x - 20, y + 29, 40, 3); }
   }
 
   // Projectiles (extrapolated for smoothness between network snapshots)
   for (const pr of st.proj) {
-    const x = pr.x + pr.vx * age, y = laneY(pr.lane) - 10;
-    c.textAlign = 'center';
+    const x = pr.x + pr.vx * age, y = rowY(pr.row);
+    c.textAlign = 'center'; c.textBaseline = 'middle';
     if (pr.k === 'sour') {
-      const wob = Math.sin(t * 12 + pr.id) * 5;
-      c.font = 'bold 40px serif';
+      const wob = Math.sin(t * 12 + pr.id) * 3;
+      c.font = 'bold 36px serif';
       c.fillStyle = '#9be33a'; c.strokeStyle = '#2b4d0a'; c.lineWidth = 3;
       c.strokeText('♪', x, y + wob); c.fillText('♪', x, y + wob);
       c.strokeStyle = '#9be33a88'; c.lineWidth = 2;
-      for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(x + 18 + i * 8, y - 16 + wob + i * 6); c.lineTo(x + 30 + i * 8, y - 16 + wob + i * 6); c.stroke(); }
+      const dir = pr.vx < 0 ? 1 : -1;
+      for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(x + dir * (16 + i * 8), y - 10 + i * 6); c.lineTo(x + dir * (28 + i * 8), y - 10 + i * 6); c.stroke(); }
     } else {
       const big = pr.k === 'power';
-      c.font = `bold ${big ? 58 : 34}px serif`;
+      c.font = `bold ${big ? 52 : 32}px serif`;
       c.fillStyle = big ? '#ffd23f' : pr.c; c.strokeStyle = '#fff'; c.lineWidth = big ? 4 : 3;
       c.strokeText('♫', x, y); c.fillText('♫', x, y);
     }
+    c.textBaseline = 'alphabetic';
   }
   // Floating text
   for (const f of view.floaters) {
@@ -817,7 +897,6 @@ function banner(txt, ms = 1800) {
   bannerTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
 
-// Settings screen
 function initSettings() {
   $('#set-name').value = settings.name;
   $('#set-name').oninput = e => { settings.name = e.target.value.slice(0, 16); saveSettings(); };
@@ -872,9 +951,9 @@ function ensureMic() {
  * ============================================================ */
 const game = {
   running: false, solo: false, sim: null, state: null, recvAt: 0, myId: 'me',
-  lastEv: 0, cards: null, overShown: false, lastT: 0, hudAt: 0,
+  lastEv: 0, cards: null, cardsKey: '', overShown: false, overAt: 0, lastT: 0, hudAt: 0,
 };
-const predict = { lane: 0, until: 0 };
+const predict = { row: 0, until: 0 };
 
 function startSolo() {
   game.solo = true;
@@ -885,39 +964,39 @@ function startSolo() {
 function enterGame() {
   game.running = true;
   game.overShown = false;
-  game.lastEv = 0;
-  view.y = {}; view.floaters = [];
+  game.overAt = 0;
+  view.pos = {}; view.floaters = []; view.garyPos = null;
+  predict.until = 0;
   const st = game.sim || game.state;
   game.lastEv = st ? st.seq - (game.sim ? st.ev.length : 0) : -1;
-  const diff = st ? st.diff : Net.difficulty;
-  game.cards = buildCards($('#game-cards'), DIFF[diff].letters);
-  game.cardsDiff = diff;
+  game.cardsKey = '';
+  if (st) updateCards(st);
   show('game');
 }
 function stopGame() { game.running = false; game.sim = null; game.state = null; }
-
 function curState() { return game.sim || game.state; }
 
-function onNote(letter, src) {
+// kind: 'n' (note started) or 'p' (note held long enough for a Power Meow)
+function onNote(letter, kind) {
   if (currentScreen === 'practice' || currentScreen === 'lobby') {
+    if (kind !== 'n') return;
     flashCard(practiceCards, letter);
     if (practiceCards && practiceCards[letter]) practiceCards[letter].classList.add('lit');
     return;
   }
   if (currentScreen !== 'game' || !game.running) return;
-  flashCard(game.cards, letter);
+  if (kind === 'n') flashCard(game.cards, letter);
   const st = curState();
   if (game.sim) {
-    Sim.input(game.sim, game.myId, letter);
+    Sim.input(game.sim, game.myId, letter, kind);
   } else if (st) {
-    Net.queue.push('n' + letter.toLowerCase());
+    Net.queue.push(kind + letter.toLowerCase());
     // Predict our own movement so it feels instant despite network delay.
     const me = st.players[game.myId];
-    const a = st.map[letter];
-    if (me && !me.down && (a === 'up' || a === 'down') && st.countdown <= 0) {
-      const base = predict.until > performance.now() ? predict.lane : me.lane;
-      predict.lane = clamp(base + (a === 'up' ? -1 : 1), 0, 2);
-      predict.until = performance.now() + 700;
+    const r = STEP[letter];
+    if (kind === 'n' && me && !me.down && st.countdown <= 0 && st.rows.includes(r)) {
+      predict.row = r;
+      predict.until = performance.now() + 800;
     }
   }
 }
@@ -927,17 +1006,15 @@ function processEvents(st) {
   for (const e of st.ev) {
     if (e.s <= game.lastEv) continue;
     game.lastEv = e.s;
-    if (e.t === 'gary') playGary(e.n.filter(n => n > 0), e.d, e.sour);
-    else if (e.t === 'banner') {
-      const shieldKey = Object.keys(st.map).find(k => st.map[k] === 'shield') || 'C';
-      banner(e.txt.replace('{shield}', 'play ' + shieldKey), 2200);
-    } else if (e.t === 'fx') {
+    if (e.t === 'gary') playGary(e.n.filter(n => n > 0), e.d, e.sour, e.chord);
+    else if (e.t === 'banner') banner(e.txt, 2200);
+    else if (e.t === 'fx') {
       if (SFX[e.k]) SFX[e.k]();
-      if (e.k === 'shriek') { view.flash = 0.6; view.flashC = '#ff3b3b'; }
+      if (e.k === 'wall') { view.flash = 0.5; view.flashC = '#ff3b3b'; }
       if (e.txt) view.floaters.push({ x: e.x, y: e.y, txt: e.txt, c: e.c, life: 1.2 });
     }
   }
-  if (st.seq < game.lastEv) game.lastEv = st.seq;  // new game started
+  if (st.seq < game.lastEv) game.lastEv = st.seq;
 }
 
 function updateHUD(st) {
@@ -951,16 +1028,34 @@ function updateHUD(st) {
       <div class="bar"><div style="width:${100 * p.hp / p.max}%"></div></div></div>`;
   }).join('');
 }
+// Each card is a row of the staff. Its label tells you what playing it does right now.
 function updateCards(st) {
-  if (st.diff !== game.cardsDiff) { game.cards = buildCards($('#game-cards'), DIFF[st.diff].letters); game.cardsDiff = st.diff; }
-  setCardActions(game.cards, st.map, st.scr > 0);
+  const key = st.rows.join(',') + settings.instrument + settings.fingering;
+  if (key !== game.cardsKey) {
+    game.cards = buildCards($('#game-cards'), st.rows.map(r => ROW_LETTER[r]));
+    game.cardsKey = key;
+  }
   const me = st.players[game.myId];
+  const myRow = me ? (predict.until > performance.now() ? predict.row : me.row) : -1;
+  const shownPos = me ? (view.pos[game.myId] ?? me.pos) : 0;
+  const arrived = me && Math.abs(shownPos - myRow) < ARRIVED;
+  const garyRow = st.mode === 'coop' && st.gary.hp > 0 ? st.gary.row : -1;
+  const wall = st.gary.wall;
   for (const l in game.cards) {
-    const a = st.map[l], el = game.cards[l];
-    const left = me && me.cd[a] ? me.cd[a] / CD[a] : 0;
-    const cool = left > 0 && CD[a] >= 1;
-    el.classList.toggle('cool', cool);
-    if (cool) el.style.setProperty('--cd', Math.round(left * 100) + '%');
+    const r = STEP[l], el = game.cards[l];
+    let html;
+    if (me && me.down) html = '😴 napping…';
+    else if (wall && r === wall.safe) html = r === myRow ? '🛟 SAFE! Stay here' : '🛟 SAFE: go here!';
+    else if (r === myRow && !arrived) html = '🐾 moving…';
+    else if (r === myRow && r === garyRow) html = '🔥 FIRE at Gary!';
+    else if (r === myRow) html = '♫ Fire (hold = power)';
+    else if (r === garyRow) html = `🎯 Gary ${r > myRow ? '⬆️' : '⬇️'}`;
+    else html = r > myRow ? '⬆️ move up' : '⬇️ move down';
+    setCardLabel(el, html);
+    el.classList.toggle('here', r === myRow);
+    el.classList.toggle('target', r === garyRow);
+    el.classList.toggle('safe', !!wall && r === wall.safe);
+    el.classList.toggle('danger', !!wall && r !== wall.safe);
   }
 }
 
@@ -981,7 +1076,7 @@ function showResults(st) {
   $('#res-stats').innerHTML = st.order.map(id => {
     const p = st.players[id];
     return `<li><span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b>
-      <span class="tagx">⚔️ ${p.s.dmg} dmg · 🎵 ${p.s.notes} notes · 🛡️ ${p.s.blocks} blocks · 💚 ${p.s.heals} healed</span></li>`;
+      <span class="tagx">⚔️ ${p.s.dmg} dmg · 🎵 ${p.s.notes} notes · ♫ ${p.s.shots} shots · 🐟 ${p.s.fish} fish</span></li>`;
   }).join('');
   const canRestart = game.solo || Net.isHost;
   $('#res-again').disabled = !canRestart;
@@ -995,7 +1090,7 @@ function showResults(st) {
  * ============================================================ */
 const Net = {
   room: null, pid: null, token: null, isHost: false, players: [], status: 'lobby', mode: 'coop',
-  difficulty: 'easy', game: 0, version: -1, inputAck: 0, queue: [], flags: {}, timer: null, fails: 0, busy: false,
+  difficulty: 'easy', game: 0, version: -1, inputAck: 0, queue: [], flags: {}, timer: null, fails: 0,
 };
 async function api(action, body) {
   const r = await fetch('api.php?action=' + action, {
@@ -1024,7 +1119,6 @@ async function netJoin(code) {
 }
 function netEnter(r) {
   Object.assign(Net, { room: r.room, pid: r.pid, token: r.token, version: -1, inputAck: 0, queue: [], flags: {}, game: -1, fails: 0 });
-  sessionStorage.setItem('evilgary.net', JSON.stringify({ room: r.room, pid: r.pid, token: r.token }));
   history.replaceState(null, '', '?room=' + r.room);
   game.solo = false;
   game.myId = r.pid;
@@ -1038,7 +1132,6 @@ function netLeave(msg) {
   if (Net.room) api('leave', { room: Net.room, pid: Net.pid, token: Net.token }).catch(() => {});
   clearTimeout(Net.timer);
   Net.room = null;
-  sessionStorage.removeItem('evilgary.net');
   history.replaceState(null, '', location.pathname);
   stopGame();
   show(msg ? 'mp' : 'title');
@@ -1076,6 +1169,7 @@ function netHandle(r) {
   const wasHost = Net.isHost;
   Net.isHost = r.host === Net.pid;
   Net.version = r.version;
+  const plist = () => r.players.map(p => ({ id: p.id, name: p.name, color: p.color }));
 
   if (r.status === 'lobby') {
     Net.status = 'lobby';
@@ -1083,15 +1177,11 @@ function netHandle(r) {
     renderLobby();
     return;
   }
-  // Playing
   if (r.game !== Net.game) {
     Net.game = r.game;
     stopGame();
-    if (Net.isHost) {
-      game.sim = Sim.create(r.mode, r.difficulty, r.players.map(p => ({ id: p.id, name: p.name, color: p.color })));
-    } else if (r.state) {
-      game.state = r.state; game.recvAt = performance.now();
-    }
+    if (Net.isHost) game.sim = Sim.create(r.mode, r.difficulty, plist());
+    else if (r.state) { game.state = r.state; game.recvAt = performance.now(); }
     enterGame();
     if (!Net.isHost && !r.state) game.lastEv = -1;
   }
@@ -1100,8 +1190,7 @@ function netHandle(r) {
     if (!game.sim) {
       // Promoted to host mid-game: continue from the last snapshot.
       const base = r.state || game.state;
-      if (!base) { game.sim = Sim.create(r.mode, r.difficulty, r.players.map(p => ({ id: p.id, name: p.name, color: p.color }))); }
-      else { game.sim = JSON.parse(JSON.stringify(base)); }
+      game.sim = base ? JSON.parse(JSON.stringify(base)) : Sim.create(r.mode, r.difficulty, plist());
       game.state = null;
       if (!wasHost) banner('You are now the host 👑', 1500);
     }
@@ -1112,8 +1201,8 @@ function netHandle(r) {
       if (inp.seq <= Net.inputAck) continue;
       Net.inputAck = inp.seq;
       if (inp.pid === Net.pid) continue;
-      const m = /^n([a-g])$/.exec(inp.a);
-      if (m) Sim.input(game.sim, inp.pid, m[1].toUpperCase());
+      const m = /^([np])([a-g])$/.exec(inp.a);
+      if (m) Sim.input(game.sim, inp.pid, m[2].toUpperCase(), m[1]);
     }
   } else if (r.state) {
     if (!game.state && game.lastEv === 0) game.lastEv = -1;
@@ -1128,10 +1217,9 @@ function renderLobby() {
   $('#lobby-host-opts').style.display = Net.isHost ? '' : 'none';
   if (document.activeElement !== $('#lobby-mode-sel')) $('#lobby-mode-sel').value = Net.mode;
   if (document.activeElement !== $('#lobby-diff-sel')) $('#lobby-diff-sel').value = Net.difficulty;
-  const hostId = Net.isHost ? Net.pid : null;
-  $('#lobby-players').innerHTML = Net.players.map((p, i) => `<li><span class="dot" style="background:${esc(p.color)}"></span>
+  $('#lobby-players').innerHTML = Net.players.map(p => `<li><span class="dot" style="background:${esc(p.color)}"></span>
     <b>${esc(p.name)}</b>${p.id === Net.pid ? ' (you)' : ''}
-    <span class="tagx">${esc((INSTRUMENTS[p.instrument] || INSTRUMENTS.recorder).name)}${i === 0 && hostId !== p.id && !Net.isHost ? '' : ''}</span></li>`).join('');
+    <span class="tagx">${esc((INSTRUMENTS[p.instrument] || INSTRUMENTS.recorder).name)}</span></li>`).join('');
   $('#lobby-start').style.display = Net.isHost ? '' : 'none';
   const need = Net.mode === 'pvp' && Net.players.length < 2;
   $('#lobby-start').disabled = need;
@@ -1147,6 +1235,7 @@ let practiceCards = null;
 function loop(ts) {
   requestAnimationFrame(loop);
   pollMic();
+  checkCharge();
   const t = ts / 1000;
   const dt = game.lastT ? Math.min(0.1, t - game.lastT) : 0;
   game.lastT = t;
@@ -1161,13 +1250,13 @@ function loop(ts) {
   view.floaters.forEach(f => { f.y -= 40 * dt; f.life -= dt; });
   view.floaters = view.floaters.filter(f => f.life > 0);
   if (view.flash > 0) view.flash -= dt * 1.5;
-  if (!st) { drawStage(ctx); return; }
+  if (!st) { drawStage(ctx, null, null, t); return; }
   processEvents(st);
   const age = game.sim ? 0 : Math.min(0.5, (performance.now() - game.recvAt) / 1000);
   if (currentScreen === 'game') {
-    render(st, age, game.myId, t);
+    render(st, age, game.myId, t, dt);
     renderTuner($('#game-tuner'));
-    if (ts - game.hudAt > 100) { game.hudAt = ts; updateHUD(st); updateCards(st); }
+    if (ts - game.hudAt > 80) { game.hudAt = ts; updateHUD(st); updateCards(st); }
   }
   if (st.over && !game.overShown) {
     if (!game.overAt) game.overAt = ts;
@@ -1179,8 +1268,10 @@ const tctx = $('#title-canvas').getContext('2d');
 function drawTitle(t) {
   const c = tctx;
   c.clearRect(0, 0, 520, 260);
-  drawCat(c, 120, 170, 1.6, settings.color, 1, { t, playing: true });
-  drawCat(c, 400, 160, 2.1, '#4a4458', -1, { evil: true, playing: true, t });
+  c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 2;
+  for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(0, 110 + i * 22); c.lineTo(520, 110 + i * 22); c.stroke(); }
+  drawCat(c, 120, 176, 1.4, settings.color, 1, { t, playing: true });
+  drawCat(c, 400, 160, 1.9, '#4a4458', -1, { evil: true, playing: true, t });
   c.font = 'bold 34px serif'; c.textAlign = 'center';
   for (let i = 0; i < 3; i++) {
     const p = (t * 0.35 + i / 3) % 1;
@@ -1202,8 +1293,8 @@ document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', 
   else show(go);
 }));
 function openPractice() {
-  practiceCards = buildCards($('#practice-cards'), ['E', 'F', 'G', 'A', 'B', 'C', 'D']);
-  setCardActions(practiceCards, BASEMAP, false);
+  practiceCards = buildCards($('#practice-cards'), ROW_LETTER);
+  for (const l in practiceCards) setCardLabel(practiceCards[l], ROW_DESC[l]);
   show('practice');
 }
 $('#mp-create').onclick = async () => { await ensureMic(); netCreate(); };
@@ -1230,20 +1321,23 @@ $('#res-menu').onclick = () => {
 document.addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.repeat) return;
   const k = e.key.toUpperCase();
-  if (/^[A-G]$/.test(k)) { audio(); onNote(k, 'key'); }
+  if (/^[A-G]$/.test(k)) { audio(); noteOn(k, 'key:' + k); }
 });
+document.addEventListener('keyup', e => {
+  const k = e.key.toUpperCase();
+  if (/^[A-G]$/.test(k)) noteOff('key:' + k);
+});
+window.addEventListener('blur', () => noteOff());
 window.addEventListener('beforeunload', () => {
   if (Net.room) navigator.sendBeacon?.('api.php?action=leave', JSON.stringify({ room: Net.room, pid: Net.pid, token: Net.token }));
 });
 
-// Deep link: ?room=ABCD
 (function boot() {
   initSettings();
   const code = new URLSearchParams(location.search).get('room');
   if (code) {
     $('#mp-code').value = code.toUpperCase();
     show('mp');
-    $('#mp-error').textContent = '';
     $('#mp-join').focus();
   }
   requestAnimationFrame(loop);

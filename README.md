@@ -6,17 +6,19 @@ recorder-playing cat in a top hat) is to play the right notes on your own instru
 Live target: https://evil-gary.lentil.red
 
 ## How it plays
-- Each action has a card showing the note on a treble staff (plus a recorder fingering chart).
-  Play that note into your mic to do the action.
-  - **Easy** – B ⚔️ attack, A ⬆️ move up, G ⬇️ move down (the classic first recorder notes)
-  - **Medium** – adds C 🛡️ shield and D 💚 purr/heal (also revives napping teammates in your lane)
-  - **Hard** – adds E 💥 power meow and F 🔧 retune
-- Evil Gary fights back on his recorder: sour notes fly down the lanes (dodge them or shoot them down),
-  a **shriek** you must shield against (medium+), and on hard he plays a melody that **scrambles**
-  which note does what. Play F to retune everyone.
+- The stage is a giant **treble staff**. Every line and space is a row: E (bottom line), F, G, A, B, C, D (4th line).
+- **Play a note to move** your cat to that line or space (sitting on E and playing A glides you up to A).
+- **Play the note you're sitting on to fire** a note along that row. You can't fire until your cat arrives.
+- **Hold the note** (~1.2 s) to charge a **Power Meow**.
+- Evil Gary sits on a row too (marked 🎯). To hit him, play his note to get on his row, then play it again to fire.
+- He fights back with his recorder: sour notes fly along rows (move away or shoot them down), chords hit two rows,
+  and (medium+) a **glissando wall** covers every row but one. The banner tells you which note to play to reach safety.
+- 🐟 Fish appear on random rows: play that note to grab +20 HP. A napping teammate wakes up if you sit on their row.
+- Difficulty sets how much of the staff is in play: **Easy** G A B · **Medium** G–D · **Hard** E–D.
+- The cards under the stage show each note on the staff (plus recorder fingering) and what playing it does right now.
 - Pitch detection only cares about the note name, so any octave and almost any instrument works
   (recorder, flute, violin, voice, piano…). Settings handle B♭, E♭ and F transposing instruments.
-- No instrument? Type the note letter (A–G) or tap the cards.
+- No instrument? Type the note letter (A–G; hold the key to charge) or tap the cards.
 
 ## Multiplayer (2–8 players)
 - **Co-op**: everyone vs Evil Gary (he gets more HP and attacks faster with more cats).

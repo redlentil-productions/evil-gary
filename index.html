@@ -14,7 +14,7 @@
   <div class="title-wrap">
     <canvas id="title-canvas" width="520" height="260"></canvas>
     <h1>Evil Gary</h1>
-    <p class="tag">A recorder showdown. Play the right notes. Save the music.</p>
+    <p class="tag">A recorder showdown on the treble staff. Play a note to move there, play it again to fire!</p>
     <div class="menu">
       <button class="big" data-go="solo">🐱 Single Player</button>
       <button class="big" data-go="mp">🐾 Multiplayer</button>
@@ -38,12 +38,12 @@
     </label>
     <label>Difficulty (single player)
       <select id="set-difficulty">
-        <option value="easy">Easy: B, A, G (the first recorder notes)</option>
-        <option value="medium">Medium: adds C and D (shield and heal)</option>
-        <option value="hard">Hard: all 7 notes, and Gary scrambles your notes!</option>
+        <option value="easy">Easy: G, A, B (the first recorder notes)</option>
+        <option value="medium">Medium: G, A, B, C, D</option>
+        <option value="hard">Hard: every line and space, E to D</option>
       </select>
     </label>
-    <label class="row"><input type="checkbox" id="set-headphones"> I'm wearing headphones (the mic never ignores Gary's notes)</label>
+    <label class="row"><input type="checkbox" id="set-headphones"> I'm wearing headphones (don't ignore notes while Gary is playing)</label>
     <label class="row"><input type="checkbox" id="set-fingering" checked> Show recorder fingering charts</label>
     <label>Mic sensitivity <input type="range" id="set-sens" min="1" max="10" value="5"></label>
     <label>Sound volume <input type="range" id="set-vol" min="0" max="10" value="7"></label>
@@ -55,7 +55,7 @@
 <section id="scr-practice" class="screen">
   <div class="panel wide">
     <h2>Practice Notes</h2>
-    <p>Play each note to light it up. Each one is an action in battle. No instrument? Type the note's letter on your keyboard or tap a card.</p>
+    <p>In battle, the stage is a giant treble staff. <b>Play a note to move your cat to that line or space.</b> Play the note you're sitting on to fire a note at whoever is on the same row, and <b>hold it</b> to charge a Power Meow. Play each note below to light it up. No instrument? Type the letter on your keyboard or tap a card.</p>
     <div id="practice-tuner" class="tuner big-tuner"></div>
     <div id="practice-cards" class="cards"></div>
     <div class="menu">
@@ -80,9 +80,9 @@
         </label>
         <label>Difficulty
           <select id="mp-difficulty">
-            <option value="easy">Easy (B A G)</option>
-            <option value="medium">Medium (+ C D)</option>
-            <option value="hard">Hard (all notes + scrambles)</option>
+            <option value="easy">Easy (G A B)</option>
+            <option value="medium">Medium (G to D)</option>
+            <option value="hard">Hard (E to D, all 7)</option>
           </select>
         </label>
         <button class="big" id="mp-create">Create Room</button>
