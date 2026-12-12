@@ -38,3 +38,8 @@ Upload everything to the `public_html` of the `evil-gary.lentil.red` subdomain (
 make sure `data/` is writable, and enable SSL: browsers only allow microphone access over HTTPS.
 
 Local testing: `php -S localhost:8000` and open http://localhost:8000.
+
+### Current deployment
+The subdomain's document root holds an `.htaccess` that rewrites every request into `app/`, which is a
+Git checkout of this branch (Hostinger "Deploy website Git repository", directory `app`). Redeploying
+just pulls the branch again. Requests for `.git` are blocked with a 403.

@@ -1002,7 +1002,7 @@ async function api(action, body) {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}),
   });
   let j;
-  try { j = await r.json(); } catch { throw new Error('Multiplayer server not available (api.php)'); }
+  try { j = await r.json(); } catch { throw new Error('Could not reach the multiplayer server. Try reloading the page.'); }
   if (!j.ok) throw new Error(j.error || 'Server error');
   return j;
 }
