@@ -31,14 +31,39 @@ const DIFF = {
   medium: { rows: [2, 3, 4, 5, 6], hp: 1.2, spd: 1, atk: 2.2, sour: 12, wall: true },
   hard:   { rows: [0, 1, 2, 3, 4, 5, 6], hp: 1.4, spd: 1.15, atk: 1.9, sour: 14, wall: true },
 };
+// Each instrument: display name, menu group, transposition (semitones from
+// concert pitch to written pitch), whether recorder fingering charts apply,
+// and `draw`: how the cat holds it (see drawInstrument).
 const INSTRUMENTS = {
-  recorder: { name: 'Soprano / tenor recorder', t: 0, fing: true },
-  alto:     { name: 'Alto recorder (reads concert pitch)', t: 0, fing: false },
-  concert:  { name: 'Flute, violin, piano, voice, ukulele… (C)', t: 0, fing: false },
-  bb:       { name: 'Clarinet, trumpet, tenor sax (B♭)', t: 10, fing: false },
-  eb:       { name: 'Alto / bari sax (E♭)', t: 3, fing: false },
-  f:        { name: 'French horn (F)', t: 5, fing: false },
+  recorder:  { name: 'Soprano recorder', group: 'Recorders', t: 0, fing: true, draw: 'recorder' },
+  tenorrec:  { name: 'Tenor recorder', group: 'Recorders', t: 0, fing: true, draw: 'tenorrec' },
+  alto:      { name: 'Alto recorder (reads concert pitch)', group: 'Recorders', t: 0, fing: false, draw: 'altorec' },
+  flute:     { name: 'Flute', group: 'Woodwinds', t: 0, fing: false, draw: 'flute' },
+  piccolo:   { name: 'Piccolo', group: 'Woodwinds', t: 0, fing: false, draw: 'piccolo' },
+  oboe:      { name: 'Oboe', group: 'Woodwinds', t: 0, fing: false, draw: 'oboe' },
+  clarinet:  { name: 'Clarinet (B♭)', group: 'Woodwinds', t: 10, fing: false, draw: 'clarinet' },
+  bassclar:  { name: 'Bass clarinet (B♭)', group: 'Woodwinds', t: 10, fing: false, draw: 'bassclar' },
+  sopsax:    { name: 'Soprano sax (B♭)', group: 'Woodwinds', t: 10, fing: false, draw: 'sopsax' },
+  altosax:   { name: 'Alto sax (E♭)', group: 'Woodwinds', t: 3, fing: false, draw: 'altosax' },
+  tenorsax:  { name: 'Tenor sax (B♭)', group: 'Woodwinds', t: 10, fing: false, draw: 'tenorsax' },
+  barisax:   { name: 'Baritone sax (E♭)', group: 'Woodwinds', t: 3, fing: false, draw: 'barisax' },
+  trumpet:   { name: 'Trumpet (B♭)', group: 'Brass', t: 10, fing: false, draw: 'trumpet' },
+  cornet:    { name: 'Cornet (B♭)', group: 'Brass', t: 10, fing: false, draw: 'cornet' },
+  horn:      { name: 'French horn (F)', group: 'Brass', t: 5, fing: false, draw: 'horn' },
+  trombone:  { name: 'Trombone (concert pitch)', group: 'Brass', t: 0, fing: false, draw: 'trombone' },
+  violin:    { name: 'Violin', group: 'Strings', t: 0, fing: false, draw: 'violin' },
+  viola:     { name: 'Viola (concert pitch)', group: 'Strings', t: 0, fing: false, draw: 'viola' },
+  cello:     { name: 'Cello (concert pitch)', group: 'Strings', t: 0, fing: false, draw: 'cello' },
+  guitar:    { name: 'Guitar', group: 'Strings', t: 0, fing: false, draw: 'guitar' },
+  ukulele:   { name: 'Ukulele', group: 'Strings', t: 0, fing: false, draw: 'ukulele' },
+  piano:     { name: 'Piano / keyboard', group: 'Other', t: 0, fing: false, draw: 'piano' },
+  glock:     { name: 'Glockenspiel / xylophone', group: 'Other', t: 0, fing: false, draw: 'glock' },
+  voice:     { name: 'Voice (singing)', group: 'Other', t: 0, fing: false, draw: 'voice' },
 };
+// Older saves (and older clients in multiplayer) used family keys.
+const LEGACY_INSTRUMENTS = { concert: 'flute', bb: 'clarinet', eb: 'altosax', f: 'horn' };
+const instKey = k => INSTRUMENTS[k] ? k : (LEGACY_INSTRUMENTS[k] || 'recorder');
+const instOf = k => INSTRUMENTS[instKey(k)];
 const COLORS = ['#f4a63a', '#9aa0a6', '#3a3a3a', '#f5f5f5', '#a86b3c', '#f0d9a8', '#7d8fb3', '#f2a5c0'];
 const CAT_NAMES = ['Whiskers', 'Mittens', 'Biscuit', 'Pickles', 'Noodle', 'Mochi', 'Pepper', 'Toast', 'Beans', 'Ziggy'];
 const TAUNTS = [
@@ -59,6 +84,7 @@ const settings = Object.assign({
   name: pick(CAT_NAMES), color: pick(COLORS), instrument: 'recorder', difficulty: 'easy',
   headphones: false, fingering: true, sens: 5, vol: 7,
 }, JSON.parse(localStorage.getItem('evilgary.settings') || '{}'));
+settings.instrument = instKey(settings.instrument);
 const saveSettings = () => localStorage.setItem('evilgary.settings', JSON.stringify(settings));
 
 /* ============================================================
@@ -182,7 +208,7 @@ function yin(buf, sr) {
 }
 
 function pcToLetter(pc) {
-  const inst = INSTRUMENTS[settings.instrument] || INSTRUMENTS.recorder;
+  const inst = instOf(settings.instrument);
   const written = (pc - inst.t + 12) % 12;
   return Object.keys(LETTER_PC).find(k => LETTER_PC[k] === written) || null;
 }
@@ -275,7 +301,7 @@ function fingeringSVG(letter) {
  * ============================================================ */
 function buildCards(container, letters) {
   container.innerHTML = '';
-  const inst = INSTRUMENTS[settings.instrument] || INSTRUMENTS.recorder;
+  const inst = instOf(settings.instrument);
   const cards = {};
   const order = ROW_LETTER.filter(l => letters.includes(l));
   for (const l of order) {
@@ -308,7 +334,7 @@ function flashCard(cards, l) {
 function renderTuner(el) {
   let note = '–', sub = mic.on ? 'listening…' : 'mic off: type A–G or tap cards';
   if (mic.on && mic.pc >= 0) {
-    const inst = INSTRUMENTS[settings.instrument] || INSTRUMENTS.recorder;
+    const inst = instOf(settings.instrument);
     const written = (mic.pc - inst.t + 12) % 12;
     note = PC_NAMES[written];
     sub = `${mic.cents > 0 ? '+' : ''}${mic.cents}¢ · ${Math.round(mic.freq)} Hz`;
@@ -346,7 +372,7 @@ const Sim = {
     }
     const row = st.rows[st.order.length % st.rows.length];
     st.players[p.id] = {
-      id: p.id, name: p.name, color: p.color, team, row, pos: row, hp: 100, max: 100,
+      id: p.id, name: p.name, color: p.color, inst: instKey(p.instrument), team, row, pos: row, hp: 100, max: 100,
       down: false, rev: 0, cd: {}, x: 0, s: { dmg: 0, notes: 0, shots: 0, fish: 0 },
     };
     st.order.push(p.id);
@@ -690,25 +716,204 @@ function drawCat(c, x, y, s, color, face, o = {}) {
     c.strokeStyle = '#111'; c.lineWidth = 2.2;
     c.beginPath(); c.moveTo(21, -9); c.quadraticCurveTo(28, -11, 31, -6); c.moveTo(21, -9); c.quadraticCurveTo(14, -11, 11, -6); c.stroke();
   }
-  // recorder
-  if (!o.down) {
-    const bob = o.playing ? Math.sin((o.t || 0) * 30) * 1.5 : 0;
-    c.save(); c.translate(24, -7 + bob); c.rotate(0.55);
-    c.fillStyle = o.evil ? '#5a3a1e' : '#f3e3c3'; c.strokeStyle = o.evil ? '#2a1a0a' : '#8a6d3b'; c.lineWidth = 1;
-    c.fillRect(0, -2.5, 30, 5); c.strokeRect(0, -2.5, 30, 5);
-    c.fillStyle = '#222';
-    for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(10 + i * 5, 0, 1, 0, Math.PI * 2); c.fill(); }
-    c.fillStyle = o.evil ? '#3a2412' : '#e5cfa5'; c.fillRect(28, -3.5, 5, 7);
-    c.restore();
-    c.fillStyle = color; c.strokeStyle = dark;
-    c.beginPath(); c.ellipse(36, 6, 5, 4, 0, 0, Math.PI * 2); c.fill(); c.stroke();
-  }
+  // instrument (Evil Gary always plays his recorder)
+  if (!o.down) drawInstrument(c, o.evil ? 'evilrec' : instOf(o.inst).draw, o, color, dark);
   c.restore();
 }
 function shade(hex, amt) {
   const n = parseInt(hex.slice(1), 16);
   const r = clamp((n >> 16) + amt, 0, 255), g = clamp(((n >> 8) & 255) + amt, 0, 255), b = clamp((n & 255) + amt, 0, 255);
   return `rgb(${r},${g},${b})`;
+}
+// Draws the instrument the cat is holding, in the cat's local space
+// (facing right; head centred at (16,-18), mouth near (22,-9), feet at y≈25).
+const GOLD = '#e7b23a', GOLD_D = '#9a6d12', SILVER = '#d9dde3', SILVER_D = '#7d838c', WOOD = '#8a4b22', WOOD_D = '#4a2610';
+function drawInstrument(c, kind, o, color, dark) {
+  const t = o.t || 0, play = !!o.playing;
+  const bob = play ? Math.sin(t * 30) * 1.5 : 0;
+  const saw = play ? Math.sin(t * 9) * 9 : 0;          // bowing / sliding motion
+  const paw = (x, y, r = 0) => {
+    c.fillStyle = color; c.strokeStyle = dark; c.lineWidth = 1.4;
+    c.beginPath(); c.ellipse(x, y, 5, 4, r, 0, Math.PI * 2); c.fill(); c.stroke();
+  };
+  const tube = (pts, w, fill, edge) => {           // a thick bent tube through points
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) c.lineTo(pts[i][0], pts[i][1]);
+    c.strokeStyle = edge; c.lineWidth = w + 2; c.stroke();
+    c.strokeStyle = fill; c.lineWidth = w; c.stroke();
+  };
+  const bell = (x, y, ang, r, fill, edge) => {      // flared bell opening facing `ang`
+    c.save(); c.translate(x, y); c.rotate(ang);
+    c.fillStyle = fill; c.strokeStyle = edge; c.lineWidth = 1.2;
+    c.beginPath(); c.moveTo(-r * 1.4, -r * 0.35); c.lineTo(0, -r); c.lineTo(0, r); c.lineTo(-r * 1.4, r * 0.35); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(0, 0, r * 0.3, r, 0, 0, Math.PI * 2); c.fillStyle = edge; c.fill();
+    c.restore();
+  };
+  // Straight end-blown instruments angled down from the mouth.
+  const straight = (len, w, fill, edge, holes, bellR, ang = 0.55) => {
+    c.save(); c.translate(24, -7 + bob); c.rotate(ang);
+    c.fillStyle = fill; c.strokeStyle = edge; c.lineWidth = 1;
+    c.fillRect(0, -w / 2, len, w); c.strokeRect(0, -w / 2, len, w);
+    c.fillStyle = holes;
+    for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(len * 0.3 + i * len * 0.15, 0, 1, 0, Math.PI * 2); c.fill(); }
+    if (bellR) bell(len, 0, 0, bellR, fill, edge);
+    else { c.fillStyle = edge; c.fillRect(len - 2, -w / 2 - 1, 5, w + 2); }
+    c.restore();
+    const a = ang, px = 24 + Math.cos(a) * len * 0.75, py = -7 + bob + Math.sin(a) * len * 0.75;
+    paw(px + 2, py + 2);
+  };
+
+  switch (kind) {
+    case 'evilrec': straight(30, 5, '#5a3a1e', '#2a1a0a', '#222', 0); break;
+    case 'recorder': straight(30, 5, '#f3e3c3', '#8a6d3b', '#222', 0); break;
+    case 'tenorrec': straight(40, 6.5, '#d9a066', '#7a4a1c', '#222', 0, 0.7); break;
+    case 'altorec': straight(35, 5.5, '#b9773f', '#5e3612', '#222', 0, 0.62); break;
+    case 'oboe': straight(36, 4.5, '#1f1a22', '#000', SILVER, 3.5, 0.6); break;
+    case 'clarinet': straight(38, 5, '#221c26', '#000', SILVER, 5, 0.6); break;
+    case 'sopsax': straight(36, 4.5, GOLD, GOLD_D, GOLD_D, 6, 0.55); break;
+    case 'bassclar': {
+      tube([[22, -9 + bob], [30, -6 + bob], [32, 2], [32, 26]], 6, '#221c26', '#000');
+      tube([[32, 26], [37, 31], [42, 26], [42, 20]], 6, SILVER, SILVER_D);
+      bell(42, 12, -Math.PI / 2, 6, SILVER, SILVER_D);
+      paw(35, 6 + bob);
+      break;
+    }
+    case 'flute': case 'piccolo': {
+      const len = kind === 'flute' ? 54 : 32;
+      c.save(); c.translate(14, -8 + bob); c.rotate(-0.06);
+      c.fillStyle = SILVER; c.strokeStyle = SILVER_D; c.lineWidth = 1;
+      c.fillRect(0, -2.2, len, 4.4); c.strokeRect(0, -2.2, len, 4.4);
+      c.fillStyle = SILVER_D;
+      for (let i = 0; i < 5; i++) { c.beginPath(); c.arc(16 + i * (len - 20) / 5, -0.5, 1.3, 0, Math.PI * 2); c.fill(); }
+      c.restore();
+      paw(14 + len * 0.7, -4 + bob);
+      break;
+    }
+    case 'altosax': case 'tenorsax': case 'barisax': {
+      const k = kind === 'altosax' ? 1 : kind === 'tenorsax' ? 1.2 : 1.45;
+      c.save(); c.translate(22, -9 + bob); c.scale(k, k);
+      tube([[0, 0], [8, -3], [13, 2]], 3, GOLD, GOLD_D);           // neck
+      tube([[13, 2], [15, 22], [18, 30], [26, 30], [28, 22]], 7, GOLD, GOLD_D);  // body + U-bend
+      bell(28, 14, -Math.PI / 2 + 0.1, 7, GOLD, GOLD_D);
+      c.fillStyle = GOLD_D;
+      for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(14 + i * 0.4, 8 + i * 5, 1.4, 0, Math.PI * 2); c.fill(); }
+      c.restore();
+      paw(22 + 15 * k, -9 + bob + 12 * k);
+      break;
+    }
+    case 'trumpet': case 'cornet': {
+      const len = kind === 'trumpet' ? 40 : 30;
+      const y = -9 + bob;
+      tube([[22, y], [22 + len, y - 3]], 3.5, GOLD, GOLD_D);
+      tube([[30, y + 6], [22 + len - 6, y + 4]], 3, GOLD, GOLD_D);  // lower loop
+      c.fillStyle = GOLD; c.strokeStyle = GOLD_D; c.lineWidth = 1;
+      for (let i = 0; i < 3; i++) { const vx = 34 + i * 5; c.fillRect(vx, y - 6, 3.5, 12); c.strokeRect(vx, y - 6, 3.5, 12); }
+      bell(22 + len, y - 3, 0, 7, GOLD, GOLD_D);
+      paw(39, y + 3);
+      break;
+    }
+    case 'horn': {
+      const y = -9 + bob;
+      tube([[22, y], [30, y + 3]], 3, GOLD, GOLD_D);
+      c.strokeStyle = GOLD_D; c.lineWidth = 6;
+      c.beginPath(); c.arc(36, y + 14, 11, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = GOLD; c.lineWidth = 4; c.stroke();
+      c.lineWidth = 2; c.strokeStyle = GOLD_D;
+      c.beginPath(); c.arc(36, y + 14, 6, 0, Math.PI * 2); c.stroke();
+      bell(26, y + 26, Math.PI * 0.85, 8, GOLD, GOLD_D);
+      paw(38, y + 4);
+      break;
+    }
+    case 'trombone': {
+      const y = -9 + bob, s = saw * 0.8;
+      tube([[22, y], [40, y]], 3, GOLD, GOLD_D);
+      bell(42, y - 8, 0, 8, GOLD, GOLD_D);
+      tube([[22, y - 8], [42, y - 8]], 3, GOLD, GOLD_D);
+      tube([[40, y], [62 + s, y], [62 + s, y + 6], [36, y + 6]], 2.5, GOLD, GOLD_D);  // slide
+      paw(56 + s, y + 5);
+      break;
+    }
+    case 'violin': case 'viola': {
+      const k = kind === 'violin' ? 1 : 1.15;
+      c.save(); c.translate(26, -2); c.rotate(-0.5); c.scale(k, k);
+      c.fillStyle = '#b5561e'; c.strokeStyle = '#5a2608'; c.lineWidth = 1.2;
+      c.beginPath(); c.ellipse(0, 0, 13, 7, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#1b1b1b'; c.fillRect(10, -1.5, 22, 3);                  // fingerboard
+      c.beginPath(); c.arc(33, 0, 2.5, 0, Math.PI * 2); c.fill();             // scroll
+      c.restore();
+      paw(48, -18);                                                           // paw on the neck
+      // bow, drawn back and forth across the strings
+      c.save(); c.translate(24 + saw, 6); c.rotate(0.35);
+      c.strokeStyle = '#5a2608'; c.lineWidth = 1.6;
+      c.beginPath(); c.moveTo(-26, 0); c.lineTo(22, 0); c.stroke();
+      c.strokeStyle = '#eee'; c.lineWidth = 0.8;
+      c.beginPath(); c.moveTo(-26, 2); c.lineTo(22, 2); c.stroke();
+      c.restore();
+      paw(6 + saw, 0);
+      break;
+    }
+    case 'cello': {
+      c.fillStyle = '#9c4718'; c.strokeStyle = '#4a1f05'; c.lineWidth = 1.4;
+      c.beginPath(); c.ellipse(36, 10, 11, 17, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#1b1b1b'; c.fillRect(34.5, -38, 3, 44);
+      c.beginPath(); c.arc(36, -40, 3, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#555'; c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(36, 27); c.lineTo(36, 32); c.stroke();          // endpin
+      paw(34, -20);
+      c.strokeStyle = '#5a2608'; c.lineWidth = 1.8;
+      c.beginPath(); c.moveTo(14 + saw, 12); c.lineTo(62 + saw, 6); c.stroke();
+      paw(16 + saw, 12);
+      break;
+    }
+    case 'guitar': case 'ukulele': {
+      const k = kind === 'guitar' ? 1 : 0.7;
+      c.save(); c.translate(12, 12); c.rotate(-0.35); c.scale(k, k);
+      c.fillStyle = kind === 'guitar' ? '#d9913d' : '#e8b66a'; c.strokeStyle = '#6b3a10'; c.lineWidth = 1.3;
+      c.beginPath(); c.ellipse(-6, 0, 12, 11, 0, 0, Math.PI * 2); c.ellipse(12, 0, 9, 8, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+      c.fillStyle = '#3a2410'; c.beginPath(); c.arc(6, 0, 3.4, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#4a2a10'; c.fillRect(18, -2, 34, 4); c.fillRect(50, -3.5, 8, 7);
+      c.restore();
+      paw(12 + Math.cos(-0.35) * 46 * k, 12 + Math.sin(-0.35) * 46 * k);      // fretting paw
+      paw(14, 10 + bob * 1.5);                                                  // strumming paw
+      break;
+    }
+    case 'piano': {
+      c.fillStyle = '#222'; c.fillRect(26, 6, 46, 9);
+      c.fillStyle = '#fff'; c.fillRect(27, 7, 44, 5);
+      c.fillStyle = '#222';
+      for (let i = 0; i < 11; i++) c.fillRect(27 + i * 4, 7, 0.6, 5);
+      for (const i of [0, 1, 3, 4, 5, 7, 8]) c.fillRect(29.5 + i * 4, 7, 2, 3);
+      c.strokeStyle = '#555'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(32, 15); c.lineTo(28, 30); c.moveTo(66, 15); c.lineTo(70, 30); c.stroke();
+      paw(36, 6 + (play ? Math.max(0, Math.sin(t * 20)) * 2 : 0));
+      paw(54, 6 + (play ? Math.max(0, -Math.sin(t * 20)) * 2 : 0));
+      break;
+    }
+    case 'glock': {
+      const bars = ['#e74c3c', '#f39c12', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6'];
+      c.fillStyle = '#5a3a1e'; c.fillRect(26, 22, 44, 5);
+      bars.forEach((col, i) => { c.fillStyle = col; c.fillRect(28 + i * 7, 14 - i * 0.8, 5, 10 + i * 0.8); });
+      const hit = play ? Math.abs(Math.sin(t * 15)) * 6 : 3;
+      c.strokeStyle = '#7a4a1c'; c.lineWidth = 1.6;
+      c.beginPath(); c.moveTo(34, 2 - hit); c.lineTo(46, 12 - hit); c.stroke();
+      c.fillStyle = '#c0392b'; c.beginPath(); c.arc(46, 12 - hit, 2.6, 0, Math.PI * 2); c.fill();
+      paw(33, 2 - hit);
+      break;
+    }
+    case 'voice': {
+      // microphone in paw, little notes when singing
+      c.strokeStyle = '#333'; c.lineWidth = 3.5; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(36, 6); c.lineTo(31, -4 + bob); c.stroke();
+      c.fillStyle = '#9aa0a6'; c.strokeStyle = '#444'; c.lineWidth = 1;
+      c.beginPath(); c.arc(30, -6 + bob, 4.2, 0, Math.PI * 2); c.fill(); c.stroke();
+      paw(36, 6);
+      if (play) {  // open mouth while singing
+        c.fillStyle = '#5a1a2a'; c.beginPath(); c.ellipse(21, -6, 2.6, 1.4 + Math.abs(Math.sin(t * 12)) * 1.6, 0, 0, Math.PI * 2); c.fill();
+      }
+      break;
+    }
+  }
 }
 function bubble(c, x, y, txt) {
   c.font = 'bold 18px Trebuchet MS, sans-serif';
@@ -834,7 +1039,7 @@ function render(st, age, myId, t, dt) {
         c.beginPath(); c.arc(p.x + face * 6, y - 4, 36, -Math.PI / 2, -Math.PI / 2 + ch * Math.PI * 2); c.stroke();
       }
     }
-    drawCat(c, p.x, y - 4, 0.8, p.color, face, { down: p.down, t: t + p.x, playing: (p.cd.fire || 0) > 0.1 });
+    drawCat(c, p.x, y - 4, 0.8, p.color, face, { down: p.down, t: t + p.x, playing: (p.cd.fire || 0) > 0.1, inst: p.inst });
     if (p.down) {
       c.fillStyle = '#fff'; c.font = 'bold 16px sans-serif'; c.textAlign = 'center';
       c.fillText('z Z z', p.x, y - 34 - (t * 10 % 10));
@@ -910,7 +1115,9 @@ function initSettings() {
     sw.appendChild(b);
   });
   const sel = $('#set-instrument');
-  sel.innerHTML = Object.entries(INSTRUMENTS).map(([k, v]) => `<option value="${k}">${v.name}</option>`).join('');
+  const groups = {};
+  for (const [k, v] of Object.entries(INSTRUMENTS)) (groups[v.group] = groups[v.group] || []).push(`<option value="${k}">${esc(v.name)}</option>`);
+  sel.innerHTML = Object.entries(groups).map(([g, opts]) => `<optgroup label="${esc(g)}">${opts.join('')}</optgroup>`).join('');
   sel.value = settings.instrument;
   sel.onchange = e => { settings.instrument = e.target.value; saveSettings(); };
   $('#set-difficulty').value = settings.difficulty;
@@ -958,7 +1165,7 @@ const predict = { row: 0, until: 0 };
 function startSolo() {
   game.solo = true;
   game.myId = 'me';
-  game.sim = Sim.create('coop', settings.difficulty, [{ id: 'me', name: settings.name || 'You', color: settings.color }]);
+  game.sim = Sim.create('coop', settings.difficulty, [{ id: 'me', name: settings.name || 'You', color: settings.color, instrument: settings.instrument }]);
   enterGame();
 }
 function enterGame() {
@@ -1169,7 +1376,7 @@ function netHandle(r) {
   const wasHost = Net.isHost;
   Net.isHost = r.host === Net.pid;
   Net.version = r.version;
-  const plist = () => r.players.map(p => ({ id: p.id, name: p.name, color: p.color }));
+  const plist = () => r.players.map(p => ({ id: p.id, name: p.name, color: p.color, instrument: p.instrument }));
 
   if (r.status === 'lobby') {
     Net.status = 'lobby';
@@ -1195,7 +1402,7 @@ function netHandle(r) {
       if (!wasHost) banner('You are now the host 👑', 1500);
     }
     const ids = new Set(r.players.map(p => p.id));
-    for (const p of r.players) if (!game.sim.players[p.id]) Sim.addPlayer(game.sim, { id: p.id, name: p.name, color: p.color });
+    for (const p of r.players) if (!game.sim.players[p.id]) Sim.addPlayer(game.sim, { id: p.id, name: p.name, color: p.color, instrument: p.instrument });
     for (const id of [...game.sim.order]) if (!ids.has(id)) Sim.removePlayer(game.sim, id);
     for (const inp of r.inputs || []) {
       if (inp.seq <= Net.inputAck) continue;
@@ -1219,7 +1426,7 @@ function renderLobby() {
   if (document.activeElement !== $('#lobby-diff-sel')) $('#lobby-diff-sel').value = Net.difficulty;
   $('#lobby-players').innerHTML = Net.players.map(p => `<li><span class="dot" style="background:${esc(p.color)}"></span>
     <b>${esc(p.name)}</b>${p.id === Net.pid ? ' (you)' : ''}
-    <span class="tagx">${esc((INSTRUMENTS[p.instrument] || INSTRUMENTS.recorder).name)}</span></li>`).join('');
+    <span class="tagx">${esc(instOf(p.instrument).name)}</span></li>`).join('');
   $('#lobby-start').style.display = Net.isHost ? '' : 'none';
   const need = Net.mode === 'pvp' && Net.players.length < 2;
   $('#lobby-start').disabled = need;
@@ -1242,6 +1449,7 @@ function loop(ts) {
 
   if (currentScreen === 'practice') renderTuner($('#practice-tuner'));
   if (currentScreen === 'title') drawTitle(t);
+  if (currentScreen === 'settings') drawPreview(t);
   if (currentScreen !== 'game' && currentScreen !== 'results') return;
   if (!game.running) return;
 
@@ -1265,12 +1473,18 @@ function loop(ts) {
 }
 
 const tctx = $('#title-canvas').getContext('2d');
+const pctx = $('#set-preview').getContext('2d');
+function drawPreview(t) {
+  const c = pctx;
+  c.clearRect(0, 0, 220, 150);
+  drawCat(c, 80, 96, 1.25, settings.color, 1, { t, playing: true, inst: settings.instrument });
+}
 function drawTitle(t) {
   const c = tctx;
   c.clearRect(0, 0, 520, 260);
   c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 2;
   for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(0, 110 + i * 22); c.lineTo(520, 110 + i * 22); c.stroke(); }
-  drawCat(c, 120, 176, 1.4, settings.color, 1, { t, playing: true });
+  drawCat(c, 120, 176, 1.4, settings.color, 1, { t, playing: true, inst: settings.instrument });
   drawCat(c, 400, 160, 1.9, '#4a4458', -1, { evil: true, playing: true, t });
   c.font = 'bold 34px serif'; c.textAlign = 'center';
   for (let i = 0; i < 3; i++) {

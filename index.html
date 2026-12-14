@@ -54,6 +54,7 @@
     <label>Instrument
       <select id="set-instrument"></select>
     </label>
+    <canvas id="set-preview" width="220" height="150" aria-label="Your cat with its instrument"></canvas>
     <label>Difficulty (single player)
       <select id="set-difficulty">
         <option value="easy">Easy: G, A, B (the first recorder notes)</option>
@@ -62,7 +63,7 @@
       </select>
     </label>
     <label class="row"><input type="checkbox" id="set-headphones"> I'm wearing headphones (don't ignore notes while Gary is playing)</label>
-    <label class="row"><input type="checkbox" id="set-fingering" checked> Show recorder fingering charts</label>
+    <label class="row"><input type="checkbox" id="set-fingering" checked> Show recorder fingering charts (soprano and tenor recorder)</label>
     <label>Mic sensitivity <input type="range" id="set-sens" min="1" max="10" value="5"></label>
     <label>Sound volume <input type="range" id="set-vol" min="0" max="10" value="7"></label>
     <div class="menu"><button class="big" data-go="title">Done</button></div>

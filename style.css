@@ -23,6 +23,7 @@ button, input, select { font: inherit; }
 
 .title-wrap { text-align: center; color: #fff; max-width: 640px; }
 #title-canvas { width: min(520px, 92vw); height: auto; }
+#set-preview { display: block; margin: 4px auto 0; width: 220px; height: 150px; background: linear-gradient(#3a2a5c, #22183a); border-radius: 12px; }
 h1 {
   font-size: clamp(48px, 10vw, 88px); margin: 0; letter-spacing: 2px;
   color: #b6ff5c; text-shadow: 4px 4px 0 #4a1f6b, 8px 8px 0 #000a;
