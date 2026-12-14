@@ -3,7 +3,7 @@
 A browser game: you're a cat, and the only way to beat **Evil Gary** (a villainous,
 recorder-playing cat in a top hat) is to play the right notes on your own instrument.
 
-Live target: https://evil-gary.lentil.red
+Live target: https://evilgary.lentil.red
 
 ## How it plays
 - The stage is a giant **treble staff**. Every line and space is a row: E (bottom line), F, G, A, B, C, D (4th line).
@@ -36,7 +36,7 @@ the game; others send their notes through `api.php`, which stores rooms as small
 | `data/` | Room files (blocked from the web by `data/.htaccess`; must be writable by PHP) |
 
 ## Deploying to Hostinger
-Upload everything to the `public_html` of the `evil-gary.lentil.red` subdomain (or use Git deploy),
+Upload everything to the `public_html` of the `evilgary.lentil.red` subdomain (or use Git deploy),
 make sure `data/` is writable, and enable SSL: browsers only allow microphone access over HTTPS.
 
 Local testing: `php -S localhost:8000` and open http://localhost:8000.
@@ -46,10 +46,11 @@ The subdomain's document root holds an `.htaccess` that rewrites every request i
 Git checkout of the `main` branch (Hostinger "Deploy website Git repository", directory `main`). Redeploying
 just pulls the branch again. Requests for `.git` are blocked with a 403.
 That folder is also reachable as `https://lentil.red/apps/evil-gary/`, where multiplayer can't work, so the same
-`.htaccess` sends every request on any other host to `https://evil-gary.lentil.red/` with a 301 (path and `?room=` kept):
+`.htaccess` sends every request on any other host (including the old `evil-gary.lentil.red` subdomain, which
+is kept on the same folder for old links) to `https://evilgary.lentil.red/` with a 301 (path and `?room=` kept):
 
 ```apache
-RewriteCond %{HTTP_HOST} !^evil-gary\.lentil\.red$ [NC]
-RewriteRule ^(?:main/)?(.*)$ https://evil-gary.lentil.red/$1 [R=301,L]
+RewriteCond %{HTTP_HOST} !^evilgary\.lentil\.red$ [NC]
+RewriteRule ^(?:main/)?(.*)$ https://evilgary.lentil.red/$1 [R=301,L]
 ``` An older checkout in `app/`
 is no longer served.
