@@ -44,5 +44,12 @@ Local testing: `php -S localhost:8000` and open http://localhost:8000.
 ### Current deployment
 The subdomain's document root holds an `.htaccess` that rewrites every request into `main/`, which is a
 Git checkout of the `main` branch (Hostinger "Deploy website Git repository", directory `main`). Redeploying
-just pulls the branch again. Requests for `.git` are blocked with a 403. An older checkout in `app/`
+just pulls the branch again. Requests for `.git` are blocked with a 403.
+That folder is also reachable as `https://lentil.red/apps/evil-gary/`, where multiplayer can't work, so the same
+`.htaccess` sends every request on any other host to `https://evil-gary.lentil.red/` with a 301 (path and `?room=` kept):
+
+```apache
+RewriteCond %{HTTP_HOST} !^evil-gary\.lentil\.red$ [NC]
+RewriteRule ^(?:main/)?(.*)$ https://evil-gary.lentil.red/$1 [R=301,L]
+``` An older checkout in `app/`
 is no longer served.
