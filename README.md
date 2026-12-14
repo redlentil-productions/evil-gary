@@ -17,7 +17,8 @@ Live target: https://evilgary.lentil.red
 - Difficulty sets how much of the staff is in play: **Easy** G A B · **Medium** G–D · **Hard** E–D.
 - The cards under the stage show each note on the staff (plus recorder fingering) and what playing it does right now.
 - Pitch detection only cares about the note name, so any octave and almost any instrument works
-  (recorder, flute, violin, voice, piano…). Settings handle B♭, E♭ and F transposing instruments.
+  (recorder, flute, violin, voice, piano…). Pick your exact instrument in Settings (24 choices); it handles
+  B♭, E♭ and F transposition, and your cat is drawn holding that instrument (other players see it too).
 - No instrument? Type the note letter (A–G; hold the key to charge) or tap the cards.
 
 ## Multiplayer (2–8 players)
