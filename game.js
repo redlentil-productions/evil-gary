@@ -17,7 +17,6 @@ const ROW_PX = 50, BASE_Y = 440;              // bottom staff line (E4) at y=440
 const rowY = r => BASE_Y - r * ROW_PX;        // row 0 = E4 … row 6 = D5, row 8 = F5 (top line)
 const ROW_LETTER = ['E', 'F', 'G', 'A', 'B', 'C', 'D'];
 const STEP = { E: 0, F: 1, G: 2, A: 3, B: 4, C: 5, D: 6 };
-const ROW_DESC = { E: '1st line', F: '1st space', G: '2nd line', A: '2nd space', B: '3rd line', C: '3rd space', D: '4th line' };
 const LETTER_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const PC_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
 // Soprano recorder, baroque fingering. 0 = thumb hole, 1..7 = front holes.
@@ -1606,7 +1605,6 @@ document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', 
 }));
 function openPractice() {
   practiceCards = buildPiano($('#practice-cards'), ROW_LETTER, true);
-  for (const l in practiceCards) setCardLabel(practiceCards[l], ROW_DESC[l]);
   show('practice');
 }
 $('#mp-create').onclick = async () => { await ensureMic(); netCreate(); };

@@ -168,3 +168,4 @@ button.small { background: #0004; color: #fff; border: 0; border-radius: 8px; pa
   .tuner { flex-direction: row; gap: 10px; }
   .tuner .note { font-size: 26px; }
 }
+.piano.with-pics .act { display: none; }
