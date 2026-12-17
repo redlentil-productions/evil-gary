@@ -345,42 +345,25 @@ function fingeringSVG(letter) {
 }
 
 /* ============================================================
- * Note cards (under the arena and on the practice page)
+ * Piano keyboard (under the arena and on the practice page)
  * ============================================================ */
-function buildCards(container, letters) {
-  container.innerHTML = '';
-  const inst = instOf(settings.instrument);
-  const cards = {};
-  const order = ROW_LETTER.filter(l => letters.includes(l));
-  for (const l of order) {
-    const el = document.createElement('div');
-    el.className = 'card';
-    el.innerHTML = `<span class="key">${l}</span><div class="act"></div>
-      <div class="figs">${staffSVG(l)}${inst.fing && settings.fingering ? fingeringSVG(l) : ''}</div>
-      <div class="nn">play <b>${l}</b> <small>(${ROW_DESC[l]})</small></div>`;
-    const up = e => { e.preventDefault(); noteOff('tap'); };
-    el.addEventListener('pointerdown', e => { e.preventDefault(); audio(); noteOn(l, 'tap'); });
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointerleave', up);
-    el.addEventListener('pointercancel', up);
-    container.appendChild(el);
-    cards[l] = el;
-  }
-  return cards;
-}
 // A strip of piano keyboard from E4 to D5: the white keys are the staff rows.
 // Black keys sound their note but, like a sharp on any instrument, don't move you.
 const BLACK_KEYS = [{ name: 'F♯', semi: 2, at: 2 }, { name: 'G♯', semi: 4, at: 3 }, { name: 'A♯', semi: 6, at: 4 }, { name: 'C♯', semi: 9, at: 6 }];
-function buildPiano(container, letters) {
+// With `pictures`, each white key also shows the note on the staff (and the
+// recorder fingering, when that applies), as on the Practice page.
+function buildPiano(container, letters, pictures = false) {
   container.innerHTML = '';
   const piano = document.createElement('div');
-  piano.className = 'piano';
+  piano.className = 'piano' + (pictures ? ' with-pics' : '');
+  const inst = instOf(settings.instrument);
   const keys = {};
   ROW_LETTER.forEach(l => {
     const el = document.createElement('div');
     el.className = 'pkey white' + (letters.includes(l) ? '' : ' off');
     el.dataset.letter = l;
-    el.innerHTML = `<div class="act"></div><span class="key">${l}</span>`;
+    const figs = pictures ? `<div class="figs">${staffSVG(l)}${inst.fing && settings.fingering ? fingeringSVG(l) : ''}</div>` : '';
+    el.innerHTML = `${figs}<div class="act"></div><span class="key">${l}</span>`;
     piano.appendChild(el);
     keys[l] = el;
   });
@@ -1622,7 +1605,7 @@ document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', 
   else show(go);
 }));
 function openPractice() {
-  practiceCards = buildCards($('#practice-cards'), ROW_LETTER);
+  practiceCards = buildPiano($('#practice-cards'), ROW_LETTER, true);
   for (const l in practiceCards) setCardLabel(practiceCards[l], ROW_DESC[l]);
   show('practice');
 }
