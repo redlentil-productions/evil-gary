@@ -528,7 +528,12 @@ const Sim = {
         g.pos = Math.abs(d) <= m ? g.row : g.pos + Math.sign(d) * m;
       }
       for (let i = g.queue.length - 1; i >= 0; i--) {
-        if (st.t >= g.queue[i].at) { Sim.fireSour(st, g.queue[i].row); Sim.sourSound(st); g.queue.splice(i, 1); }
+        const q = g.queue[i];
+        if (st.t < q.at) continue;
+        Sim.fireSour(st, q.row, q.fast);
+        if (q.note) Sim.ev(st, { t: 'gary', n: [q.note], d: 0.08, sour: 1 });
+        else Sim.sourSound(st);
+        g.queue.splice(i, 1);
       }
       g.atkT -= dt;
       if (g.atkT <= 0 && !g.wall) {
@@ -555,9 +560,12 @@ const Sim = {
         if (g.wall) {
           g.wall.t -= dt;
           if (g.wall.t <= 0) {
-            for (const row of st.rows) if (row !== g.wall.safe) Sim.fireSour(st, row, true);
+            // Sweep across the rows one note at a time, rising in pitch, in a random direction.
+            const rows = st.rows.filter(row => row !== g.wall.safe);
+            if (Math.random() < 0.5) rows.reverse();
+            const pitches = [85, 87, 90, 92, 94, 97, 99, 102];
+            rows.forEach((row, i) => g.queue.push({ at: st.t + i * 0.09, row, fast: true, note: pitches[i % pitches.length] }));
             Sim.ev(st, { t: 'fx', k: 'wall' });
-            Sim.ev(st, { t: 'gary', n: [85, 87, 90, 92, 94, 97], d: 0.06, sour: 1 });
             g.wall = null;
             g.atkT = Math.max(g.atkT, 1.2);
           }
