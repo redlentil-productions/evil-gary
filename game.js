@@ -403,6 +403,9 @@ function buildPiano(container, letters, pictures = false) {
   piano.addEventListener('pointerup', up);
   piano.addEventListener('pointercancel', up);
   piano.addEventListener('contextmenu', e => e.preventDefault());
+  // iOS doesn't support touch-action: none, so cancel touches on the keys directly
+  // (pointer events still arrive): rapid taps must never zoom or scroll the page.
+  piano.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
   container.appendChild(piano);
   return keys;
 }
@@ -1641,6 +1644,27 @@ window.addEventListener('blur', () => noteOff());
 window.addEventListener('beforeunload', () => {
   if (Net.room) navigator.sendBeacon?.('api.php?action=leave', JSON.stringify({ room: Net.room, pid: Net.pid, token: Net.token }));
 });
+
+// Keep the page at its normal size on phones. iOS Safari ignores the viewport
+// tag's user-scalable=no and only partly honours touch-action, so its pinch
+// and double-tap gestures are cancelled here too.
+function noZoom() {
+  const stop = e => e.preventDefault();
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, stop, { passive: false }));
+  document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+  // A second tap close to the first within 350 ms is a double-tap: cancel its
+  // default (the zoom). Text fields are left alone so a double-tap still selects a word.
+  let last = { t: -Infinity, x: 0, y: 0 };
+  document.addEventListener('touchend', e => {
+    const t = performance.now(), pt = e.changedTouches[0];
+    if (!pt) return;
+    const near = Math.hypot(pt.clientX - last.x, pt.clientY - last.y) < 40;
+    if (t - last.t < 350 && near && !e.target.closest('input, select, textarea')) e.preventDefault();
+    last = { t, x: pt.clientX, y: pt.clientY };
+  }, { passive: false });
+  document.addEventListener('dblclick', stop, { passive: false });
+}
+noZoom();
 
 (function boot() {
   initSettings();
