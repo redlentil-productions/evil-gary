@@ -9,8 +9,11 @@
   --bad: #e5484d;
   --muted: #7d6f8f;
 }
-* { box-sizing: border-box; touch-action: manipulation; }  /* no double-tap zoom on iOS; pinch zoom still works */
-html, body { margin: 0; height: 100%; }
+/* The page never zooms (see also the viewport tag and noZoom() in game.js). */
+* { box-sizing: border-box; touch-action: manipulation; }
+html, body { margin: 0; height: 100%; width: 100%; max-width: 100%; overflow-x: hidden; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+* { -webkit-tap-highlight-color: transparent; }
 body {
   background: radial-gradient(ellipse at top, var(--bg2), var(--bg) 70%);
   color: var(--ink);
@@ -18,6 +21,8 @@ body {
   overflow-x: hidden;
 }
 button, input, select { font: inherit; }
+/* iOS zooms into any text field under 16px when it gets focus. */
+input, select, textarea { font-size: max(16px, 1em); }
 .screen { display: none; min-height: 100vh; padding: 16px; }
 .screen.active { display: flex; align-items: center; justify-content: center; flex-direction: column; }
 
