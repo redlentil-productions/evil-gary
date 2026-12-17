@@ -33,6 +33,7 @@ the game; others send their notes through `api.php`, which stores rooms as small
 | File | Purpose |
 | --- | --- |
 | `index.html`, `style.css`, `game.js` | The whole game (single player works without PHP) |
+| `index.php` | Serves `index.html` with cache-busting hashes on the script and stylesheet links |
 | `api.php` | Multiplayer relay (PHP 7.4+, no database) |
 | `data/` | Room files (blocked from the web by `data/.htaccess`; must be writable by PHP) |
 
@@ -40,9 +41,9 @@ the game; others send their notes through `api.php`, which stores rooms as small
 Upload everything to the `public_html` of the `evilgary.lentil.red` subdomain (or use Git deploy),
 make sure `data/` is writable, and enable SSL: browsers only allow microphone access over HTTPS.
 
-`.htaccess` tells browsers to revalidate `index.html`, `game.js` and `style.css` on every load. As a backstop
-(for caches that ignore that header), bump the `?v=` on the `game.js` and `style.css` links in `index.html` when
-you change them.
+Cache busting is automatic: the page is served by `index.php`, which adds `?v=<hash of the file>` to the
+`game.js` and `style.css` links, so each deploy gets new URLs that no browser or CDN has cached, and the page
+itself is sent with `Cache-Control: no-store`. No version number to bump.
 
 Local testing: `php -S localhost:8000` and open http://localhost:8000.
 

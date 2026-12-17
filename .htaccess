@@ -1,4 +1,8 @@
-DirectoryIndex index.html
+DirectoryIndex index.php index.html
+# The page is served by index.php, which stamps game.js and style.css with a hash
+# of their contents so a deploy is never hidden behind a cached copy.
+RewriteEngine On
+RewriteRule ^index\.html$ index.php [L]
 Options -Indexes
 <FilesMatch "\.(json)$">
   Require all denied
