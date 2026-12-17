@@ -137,6 +137,14 @@ function noise(t0, dur, vol, freq, q = 1, sweepTo = null) {
   s.connect(bp); bp.connect(g); g.connect(master);
   s.start(t0, Math.random() * 0.5); s.stop(t0 + dur + 0.02);
 }
+// The sounding (concert) pitch of a staff row for the player's instrument, so
+// Gary's note matches the written note he sits on. Kept within a tritone of the
+// written pitch so it stays in a comfortable range.
+const ROW_SEMI = [0, 1, 3, 5, 7, 8, 10];  // E F G A B C D, semitones above E4
+function rowConcertMidi(row) {
+  const t = instOf(settings.instrument).t;
+  return 64 + ROW_SEMI[row] + (t > 6 ? t - 12 : t);
+}
 function playGary(notes, dur, sour, chord) {
   const ac = audio();
   const t = ac.currentTime + 0.02;
@@ -435,14 +443,15 @@ const Sim = {
       st.proj.push({ id: st.nid++, k: 'sour', x: 530, row, vx: spd * 0.8, dmg: D.sour });
     }
   },
-  // Sour notes are out-of-key accidentals (F#, C#, Eb, G#), so they never
-  // sound like the natural notes players use to move and fire.
-  sourSound(st, count = 1) {
+  // Gary plays the note of the row he fires on. `rows` is what clients play
+  // (in their instrument's key); `n` is a fallback for clients still on an
+  // older game.js, which only know the old accidentals.
+  sourSound(st, rows, d) {
     const pool = [90, 85, 87, 92];
     const start = Math.floor(Math.random() * 4);
-    const n = [];
-    for (let i = 0; i < count; i++) n.push(pool[(start + i) % 4]);
-    Sim.ev(st, { t: 'gary', n, d: count > 1 ? 0.4 : 0.28, sour: 1, chord: count > 1 ? 1 : 0 });
+    const chord = rows.length > 1 ? 1 : 0;
+    const n = rows.map((_, i) => pool[(start + i) % 4]);
+    Sim.ev(st, { t: 'gary', rows, n, d: d || (chord ? 0.4 : 0.28), sour: 1, chord });
   },
 
   hurtPlayer(st, p, dmg, src) {
@@ -531,8 +540,7 @@ const Sim = {
         const q = g.queue[i];
         if (st.t < q.at) continue;
         Sim.fireSour(st, q.row, q.fast);
-        if (q.note) Sim.ev(st, { t: 'gary', n: [q.note], d: 0.08, sour: 1 });
-        else Sim.sourSound(st);
+        Sim.sourSound(st, [q.row], q.fast ? 0.09 : 0);
         g.queue.splice(i, 1);
       }
       g.atkT -= dt;
@@ -543,14 +551,15 @@ const Sim = {
           // Chord: two rows at once.
           const rows = st.rows.slice().sort(() => Math.random() - 0.5).slice(0, 2);
           rows.forEach(row => Sim.fireSour(st, row));
-          Sim.sourSound(st, 2);
+          Sim.sourSound(st, rows);
           if (Math.random() < 0.5) Sim.say(st, 'Have a CHORD!', 1.8);
         } else if (r < 0.32 + 0.15 * g.phase) {
           const row = attackRow();
           for (let i = 0; i < 3; i++) g.queue.push({ at: st.t + i * 0.3, row });
         } else {
-          Sim.fireSour(st, attackRow());
-          Sim.sourSound(st);
+          const row = attackRow();
+          Sim.fireSour(st, row);
+          Sim.sourSound(st, [row]);
         }
         const crowd = coop ? 1 / (1 + 0.2 * (alive.length - 1)) : 1.7;
         g.atkT = D.atk * speed * crowd * rand(0.8, 1.2);
@@ -560,11 +569,11 @@ const Sim = {
         if (g.wall) {
           g.wall.t -= dt;
           if (g.wall.t <= 0) {
-            // Sweep across the rows one note at a time, rising in pitch, in a random direction.
+            // Sweep across the rows one note at a time (up or down the staff),
+            // each shot playing its row's note.
             const rows = st.rows.filter(row => row !== g.wall.safe);
             if (Math.random() < 0.5) rows.reverse();
-            const pitches = [85, 87, 90, 92, 94, 97, 99, 102];
-            rows.forEach((row, i) => g.queue.push({ at: st.t + i * 0.09, row, fast: true, note: pitches[i % pitches.length] }));
+            rows.forEach((row, i) => g.queue.push({ at: st.t + i * 0.09, row, fast: true }));
             Sim.ev(st, { t: 'fx', k: 'wall' });
             g.wall = null;
             g.atkT = Math.max(g.atkT, 1.2);
@@ -1221,7 +1230,7 @@ function processEvents(st) {
   for (const e of st.ev) {
     if (e.s <= game.lastEv) continue;
     game.lastEv = e.s;
-    if (e.t === 'gary') playGary(e.n.filter(n => n > 0), e.d, e.sour, e.chord);
+    if (e.t === 'gary') playGary(e.rows ? e.rows.map(rowConcertMidi) : e.n.filter(n => n > 0), e.d, e.rows ? 0 : e.sour, e.chord);
     else if (e.t === 'banner') banner(e.txt, 2200);
     else if (e.t === 'fx') {
       if (SFX[e.k]) SFX[e.k]();

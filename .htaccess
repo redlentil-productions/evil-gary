@@ -5,4 +5,9 @@ Options -Indexes
 </FilesMatch>
 <IfModule mod_headers.c>
   Header set Permissions-Policy "microphone=(self)"
+  # Browsers must check for a newer page, script and stylesheet on every load
+  # (a cheap 304 when nothing changed), so updates show up without a hard refresh.
+  <FilesMatch "\.(html|js|css)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
 </IfModule>

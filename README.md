@@ -40,6 +40,10 @@ the game; others send their notes through `api.php`, which stores rooms as small
 Upload everything to the `public_html` of the `evilgary.lentil.red` subdomain (or use Git deploy),
 make sure `data/` is writable, and enable SSL: browsers only allow microphone access over HTTPS.
 
+`.htaccess` tells browsers to revalidate `index.html`, `game.js` and `style.css` on every load. As a backstop
+(for caches that ignore that header), bump the `?v=` on the `game.js` and `style.css` links in `index.html` when
+you change them.
+
 Local testing: `php -S localhost:8000` and open http://localhost:8000.
 
 ### Current deployment
