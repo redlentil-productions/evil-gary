@@ -9,7 +9,7 @@
   --bad: #e5484d;
   --muted: #7d6f8f;
 }
-* { box-sizing: border-box; }
+* { box-sizing: border-box; touch-action: manipulation; }  /* no double-tap zoom on iOS; pinch zoom still works */
 html, body { margin: 0; height: 100%; }
 body {
   background: radial-gradient(ellipse at top, var(--bg2), var(--bg) 70%);
