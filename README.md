@@ -15,11 +15,15 @@ Live target: https://evilgary.lentil.red
   and (medium+) a **glissando wall** covers every row but one. The banner tells you which note to play to reach safety.
 - 🐟 Fish appear on random rows: play that note to grab +20 HP. A napping teammate wakes up if you sit on their row.
 - Difficulty sets how much of the staff is in play: **Easy** G A B · **Medium** G–D · **Hard** E–D.
-- The cards under the stage show each note on the staff (plus recorder fingering) and what playing it does right now.
+- Under the stage is a strip of **piano keyboard** (E to D). Each white key is a row and says what playing it does right now;
+  keys not in play at this difficulty are greyed out. On the Practice Notes page each key also shows the note on the staff
+  (plus recorder fingering) and lights up once you've played it.
 - Pitch detection only cares about the note name, so any octave and almost any instrument works
   (recorder, flute, violin, voice, piano…). Pick your exact instrument in Settings (24 choices); it handles
   B♭, E♭ and F transposition, and your cat is drawn holding that instrument (other players see it too).
-- No instrument? Type the note letter (A–G; hold the key to charge) or tap the cards.
+- No instrument? Play the on-screen piano (hold a key to charge; slide across keys to play each in turn) or type the
+  note letter (A–G). Either way the note sounds at your instrument's pitch, and the mic ignores it so it can't double up.
+  Black keys sound their note but don't move you, like a sharp on any instrument.
 
 ## Multiplayer (2–8 players)
 - **Co-op**: everyone vs Evil Gary (he gets more HP and attacks faster with more cats).
