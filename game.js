@@ -141,10 +141,48 @@ function noise(t0, dur, vol, freq, q = 1, sweepTo = null) {
 // Gary's note matches the written note he sits on. Kept within a tritone of the
 // written pitch so it stays in a comfortable range.
 const ROW_SEMI = [0, 1, 3, 5, 7, 8, 10];  // E F G A B C D, semitones above E4
-function rowConcertMidi(row) {
+function concertMidi(semi) {
   const t = instOf(settings.instrument).t;
-  return 64 + ROW_SEMI[row] + (t > 6 ? t - 12 : t);
+  return 64 + semi + (t > 6 ? t - 12 : t);
 }
+function rowConcertMidi(row) { return concertMidi(ROW_SEMI[row]); }
+
+// The on-screen piano (and the computer keyboard) sound their note while held.
+// Each sounding note also gates the mic, so the speakers can't re-trigger it.
+const pianoVoices = {};  // input source -> voice
+function pianoOn(src, semi) {
+  pianoOff(src);
+  const ac = audio(), t0 = ac.currentTime;
+  const midi = concertMidi(semi);
+  const f = 440 * Math.pow(2, (midi - 69) / 12);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(0.22, t0 + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.09, t0 + 0.6);
+  g.gain.exponentialRampToValueAtTime(0.02, t0 + 4);
+  g.connect(master);
+  const oscs = [[1, 'triangle', 1], [2, 'sine', 0.35], [3, 'sine', 0.12]].map(([mul, type, v]) => {
+    const o = ac.createOscillator(), og = ac.createGain();
+    o.type = type; o.frequency.value = f * mul; og.gain.value = v;
+    o.connect(og); og.connect(g); o.start(t0);
+    return o;
+  });
+  const gate = { pc: ((midi % 12) + 12) % 12, from: performance.now(), until: Infinity };
+  garyGate.push(gate);
+  pianoVoices[src] = { g, oscs, gate };
+}
+function pianoOff(src) {
+  const v = pianoVoices[src];
+  if (!v) return;
+  delete pianoVoices[src];
+  const t = actx.currentTime;
+  v.g.gain.cancelScheduledValues(t);
+  v.g.gain.setValueAtTime(Math.max(v.g.gain.value, 0.0001), t);
+  v.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+  v.oscs.forEach(o => o.stop(t + 0.2));
+  v.gate.until = performance.now() + 180;
+}
+const SOUNDING_SCREENS = ['game', 'practice', 'lobby'];
 function playGary(notes, dur, sour, chord) {
   const ac = audio();
   const t = ac.currentTime + 0.02;
@@ -258,10 +296,12 @@ function pollMic() {
 }
 
 function noteOn(letter, src) {
+  if (src !== 'mic' && SOUNDING_SCREENS.includes(currentScreen)) pianoOn(src, ROW_SEMI[STEP[letter]]);
   held.letter = letter; held.since = performance.now(); held.charged = false; held.src = src;
   onNote(letter, 'n');
 }
 function noteOff(src) {
+  if (src === undefined) Object.keys(pianoVoices).forEach(pianoOff); else pianoOff(src);
   if (src === undefined || held.src === src) held.letter = null;
 }
 function checkCharge() {
@@ -328,6 +368,62 @@ function buildCards(container, letters) {
   }
   return cards;
 }
+// A strip of piano keyboard from E4 to D5: the white keys are the staff rows.
+// Black keys sound their note but, like a sharp on any instrument, don't move you.
+const BLACK_KEYS = [{ name: 'F♯', semi: 2, at: 2 }, { name: 'G♯', semi: 4, at: 3 }, { name: 'A♯', semi: 6, at: 4 }, { name: 'C♯', semi: 9, at: 6 }];
+function buildPiano(container, letters) {
+  container.innerHTML = '';
+  const piano = document.createElement('div');
+  piano.className = 'piano';
+  const keys = {};
+  ROW_LETTER.forEach(l => {
+    const el = document.createElement('div');
+    el.className = 'pkey white' + (letters.includes(l) ? '' : ' off');
+    el.dataset.letter = l;
+    el.innerHTML = `<div class="act"></div><span class="key">${l}</span>`;
+    piano.appendChild(el);
+    keys[l] = el;
+  });
+  for (const b of BLACK_KEYS) {
+    const el = document.createElement('div');
+    el.className = 'pkey black';
+    el.dataset.semi = b.semi;
+    el.style.left = `calc(${100 * b.at / 7}% - var(--bw) / 2)`;
+    el.innerHTML = `<span class="key">${b.name}</span>`;
+    piano.appendChild(el);
+  }
+  // One note per finger/mouse; sliding across keys plays each one in turn.
+  const down = {};
+  const keyAt = e => document.elementFromPoint(e.clientX, e.clientY)?.closest('.pkey');
+  const press = (id, el) => {
+    const src = 'tap' + id;
+    if (down[id]) { down[id].classList.remove('down'); noteOff(src); }
+    down[id] = el && piano.contains(el) ? el : null;
+    if (!down[id]) return;
+    el.classList.add('down');
+    if (el.dataset.letter) noteOn(el.dataset.letter, src);
+    else {
+      if (held.src === src) noteOff(src);
+      if (SOUNDING_SCREENS.includes(currentScreen)) pianoOn(src, +el.dataset.semi);
+    }
+  };
+  piano.addEventListener('pointerdown', e => {
+    e.preventDefault(); audio();
+    piano.setPointerCapture(e.pointerId);
+    press(e.pointerId, keyAt(e));
+  });
+  piano.addEventListener('pointermove', e => {
+    if (!(e.pointerId in down)) return;
+    const el = keyAt(e);
+    if (el !== down[e.pointerId]) press(e.pointerId, el);
+  });
+  const up = e => { if (e.pointerId in down) { press(e.pointerId, null); delete down[e.pointerId]; } };
+  piano.addEventListener('pointerup', up);
+  piano.addEventListener('pointercancel', up);
+  piano.addEventListener('contextmenu', e => e.preventDefault());
+  container.appendChild(piano);
+  return keys;
+}
 function setCardLabel(el, html) {
   const act = el.querySelector('.act');
   if (act.innerHTML !== html) act.innerHTML = html;
@@ -340,7 +436,7 @@ function flashCard(cards, l) {
   el._t = setTimeout(() => el.classList.remove('hit'), 220);
 }
 function renderTuner(el) {
-  let note = '–', sub = mic.on ? 'listening…' : 'mic off: type A–G or tap cards';
+  let note = '–', sub = mic.on ? 'listening…' : 'mic off: type A–G or tap a note';
   if (mic.on && mic.pc >= 0) {
     const inst = instOf(settings.instrument);
     const written = (mic.pc - inst.t + 12) % 12;
@@ -1256,7 +1352,7 @@ function updateHUD(st) {
 function updateCards(st) {
   const key = st.rows.join(',') + settings.instrument + settings.fingering;
   if (key !== game.cardsKey) {
-    game.cards = buildCards($('#game-cards'), st.rows.map(r => ROW_LETTER[r]));
+    game.cards = buildPiano($('#game-cards'), st.rows.map(r => ROW_LETTER[r]));
     game.cardsKey = key;
   }
   const me = st.players[game.myId];
@@ -1267,8 +1363,10 @@ function updateCards(st) {
   const wall = st.gary.wall;
   for (const l in game.cards) {
     const r = STEP[l], el = game.cards[l];
+    el.classList.toggle('held', held.letter === l);
     let html;
-    if (me && me.down) html = '😴 napping…';
+    if (!st.rows.includes(r)) html = '';
+    else if (me && me.down) html = '😴 napping…';
     else if (wall && r === wall.safe) html = r === myRow ? '🛟 SAFE! Stay here' : '🛟 SAFE: go here!';
     else if (r === myRow && !arrived) html = '🐾 moving…';
     else if (r === myRow && r === garyRow) html = '🔥 FIRE at Gary!';
@@ -1279,7 +1377,7 @@ function updateCards(st) {
     el.classList.toggle('here', r === myRow);
     el.classList.toggle('target', r === garyRow);
     el.classList.toggle('safe', !!wall && r === wall.safe);
-    el.classList.toggle('danger', !!wall && r !== wall.safe);
+    el.classList.toggle('danger', !!wall && r !== wall.safe && st.rows.includes(r));
   }
 }
 
